@@ -184,6 +184,86 @@ function isProper(digit, s) {
 }
 
 /**
+ * Closed loops in a drawing, found by flood filling a small raster picture of it.
+ * `thickness` is the pen width as a fraction of the drawing's height; a thicker pen
+ * closes small gaps. Returns [{ area, y, top }]: area as a fraction of the bounding
+ * box, y and top (centre and upper edge of the loop) from 0 = top to 1 = bottom.
+ */
+export function loops(strokes, thickness) {
+  const SIZE = 72;
+  const MARGIN = 10;   // wider than any pen, so the outside stays one connected area
+  const b = box(strokes.flat());
+  const w = b.right - b.left;
+  const h = b.bottom - b.top || 1;
+  const scale = (SIZE - 2 * MARGIN - 1) / Math.max(w, h);
+  const radius = Math.min(MARGIN - 2, Math.max(.6, thickness * h * scale / 2));
+  const INK = 1;
+  const OUTSIDE = 2;
+  const grid = new Uint8Array(SIZE * SIZE);
+
+  for (const stroke of strokes) {
+    for (const p of resample(stroke, Math.max(2, Math.ceil(strokeLength(stroke) * scale * 2)))) {
+      const cx = MARGIN + (p[0] - b.left) * scale;
+      const cy = MARGIN + (p[1] - b.top) * scale;
+      for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(SIZE - 1, Math.ceil(cy + radius)); y++) {
+        for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(SIZE - 1, Math.ceil(cx + radius)); x++) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= radius * radius) grid[y * SIZE + x] = INK;
+        }
+      }
+    }
+  }
+
+  /** Fill the empty area connected to `start` with `mark`; returns its cells. */
+  const fill = (start, mark) => {
+    const cells = [];
+    const stack = [start];
+    grid[start] = mark;
+    while (stack.length) {
+      const cell = stack.pop();
+      cells.push(cell);
+      const x = cell % SIZE;
+      for (const next of [cell - SIZE, cell + SIZE, x > 0 ? cell - 1 : -1, x < SIZE - 1 ? cell + 1 : -1]) {
+        if (next >= 0 && next < grid.length && grid[next] === 0) {
+          grid[next] = mark;
+          stack.push(next);
+        }
+      }
+    }
+    return cells;
+  };
+
+  fill(0, OUTSIDE);  // the margin keeps the corner free of ink
+  const found = [];
+  for (let cell = 0; cell < grid.length; cell++) {
+    if (grid[cell] !== 0) continue;
+    const ys = fill(cell, OUTSIDE + 1).map(c => (Math.floor(c / SIZE) - MARGIN) / (h * scale));
+    found.push({
+      area: ys.length / ((w * scale + 1) * (h * scale + 1)),
+      y: ys.reduce((sum, y) => sum + y, 0) / ys.length,
+      top: Math.min(...ys),
+    });
+  }
+  return found;
+}
+
+const PEN = .05;        // pen width for looking at the drawing as it is
+const MIN_LOOP = .03;   // smaller loops are slips of the pen
+
+/**
+ * What a digit must look like, whatever the handwriting: a 6 has one closed loop at
+ * the bottom and none on top (a 4 has no loop, an 8 has two); a 5 has no loop.
+ * This is checked in addition to the comparison with the templates.
+ */
+const STRUCTURE = {
+  5: strokes => !loops(strokes, PEN).some(l => l.area >= MIN_LOOP),
+  6(strokes) {
+    if (loops(strokes, PEN).some(l => l.area >= MIN_LOOP && l.y <= .45)) return false;
+    // a thicker pen forgives a belly that is not quite closed
+    return [PEN, .12, .2].some(pen => loops(strokes, pen).some(l => l.area >= .01 && l.y > .45 && l.top > .2));
+  },
+};
+
+/**
  * Classify a drawing given in pixel coordinates.
  *
  * `expected` is the digit the game asks for. Handwriting varies a lot, so the game
@@ -226,7 +306,9 @@ export function recognize(strokes, expected, list = templates) {
   const isMirrored = flipped.error < wanted.error - L.minMirrorMargin;
   const bestWanted = isMirrored ? flipped : wanted;
 
-  if (bestWanted.error <= L.maxShapeError && bestWanted.error <= other.error + L.expectedMargin) {
+  const plausible = STRUCTURE[expected]?.(clean) ?? true;
+
+  if (plausible && bestWanted.error <= L.maxShapeError && bestWanted.error <= other.error + L.expectedMargin) {
     return isMirrored ? mirrored(flipped) : digit(wanted);
   }
   if (!other.mirror && other.error <= L.maxShapeError) return digit(other);

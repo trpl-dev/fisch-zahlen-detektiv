@@ -172,7 +172,7 @@ test('resample returns evenly spaced points including both ends', () => {
 
 // Real handwriting recorded with ?record (see CLAUDE.md). Each file is a list of
 // { expected, label?, strokes }; `label` overrides what the sample really shows,
-// e.g. "mirror" or another digit, when the child did not write the expected digit.
+// e.g. "mirror", another digit, or "rejected" for anything that must not be accepted.
 const fixtures = new URL('./fixtures/', import.meta.url);
 for (const file of readdirSync(fixtures).filter(name => name.endsWith('.json'))) {
   test(`recorded handwriting: ${file}`, () => {
@@ -181,7 +181,8 @@ for (const file of readdirSync(fixtures).filter(name => name.endsWith('.json')))
       const r = recognize(sample.strokes, sample.expected);
       const label = sample.label ?? sample.expected;
       const got = r.kind === 'digit' ? r.digit : r.kind;
-      assert.equal(got, label, `sample ${i} in ${file}`);
+      if (label === 'rejected') assert.notEqual(got, sample.expected, `sample ${i} in ${file} was accepted`);
+      else assert.equal(got, label, `sample ${i} in ${file}`);
     });
   });
 }

@@ -65,12 +65,17 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
    Die abgefragte Ziffer (`expected`) gewinnt, solange keine andere Ziffer klar besser passt
    (`expectedMargin`). „Gespiegelt“ gibt es nur für die abgefragte Ziffer und nur, wenn ihr
    Spiegelbild klar besser passt als das Original (`minMirrorMargin`).
-3. `proper` für 5 und 6 über Regeln (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
+3. Strukturprüfung (`STRUCTURE`, über `loops()`): Eine 6 hat genau eine geschlossene Schlaufe
+   unten und keine oben, eine 5 hat keine. Das trennt 5 und 6 voneinander und von 4, 8, 9, 0 –
+   die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
+4. `proper` für 5 und 6 über Regeln (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
    kommt, in welche Richtung er läuft – nicht über den Vergleich mit einer exakten Form.
 
-**Im Zweifel für das Kind.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
-zu nennen ist der schlimmste Fehler, den das Spiel machen kann – schlimmer als eine Kritzelei
-durchzulassen. Bei jeder Änderung an der Erkennung zuerst darauf prüfen.
+**Beide Richtungen zählen.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
+zu nennen frustriert das Kind; eine andere Ziffer (etwa eine 4 statt der 6) durchzuwinken macht
+das Üben wertlos. Beides ist schon passiert und liegt als Test in `tests/fixtures/`
+(`eckige-5.json`: muss durchgehen, `keine-6.json`: darf nicht). Nachsicht gehört in die
+Formähnlichkeit (`expectedMargin`), Strenge in die Struktur (`STRUCTURE`) – nicht umgekehrt.
 
 Vorlagen stehen in `DIGIT_VARIANTS` (`js/templates.js`). Für 5 und 6 gibt es zusätzlich viele
 Handschrift-Varianten (`HANDWRITTEN`: eckig, schräg, kleiner Bauch, gerader Abstrich …); die
@@ -80,7 +85,7 @@ Schreibhilfe zeigt. Schwellwerte stehen in `LIMITS` (`js/recognizer.js`).
 **Wenn eine Schreibweise nicht erkannt wird:** nachstellen oder mit `?record` aufnehmen (im
 Elternbereich als JSON speichern), als Datei nach `tests/fixtures/` legen – der Test schlägt
 dann fehl – und danach die Erkennung anpassen, meist durch eine weitere Variante in
-`HANDWRITTEN`. `tests/fixtures/eckige-5.json` ist so entstanden. Die Varianten sind von Hand
+`HANDWRITTEN`. Die Fixtures sind aus Screenshots nachgestellt. Die Varianten sind von Hand
 nachgebaut, nicht aus echten Aufnahmen; jede echte Probe ist wertvoll.
 
 ## Punkte (muss zum Elterntext in `index.html` passen)
