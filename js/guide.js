@@ -5,7 +5,6 @@ import { taughtVariant } from './templates.js';
 import { realStrokes, resample, strokeLength, dist } from './recognizer.js';
 
 const BOX = { top: 32, height: 216, centerX: 180, centerY: 140 };
-const COLOR = '#087d70';
 
 /** Strokes of the taught way to write the digit, in viewBox coordinates. */
 export function guideStrokes(digit) {
@@ -43,7 +42,7 @@ export function guideMarkup(digit) {
   let dots = '';
   let marks = '';
   strokes.forEach((stroke, n) => {
-    dots += `<path d="${pathOf(stroke)}" fill="none" stroke="#6f918d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13"/>`;
+    dots += `<path d="${pathOf(stroke)}" class="dots"/>`;
     const samples = resample(stroke, 41);
     const long = strokeLength(stroke) > 260;
     for (const at of long ? [.22, .5, .8] : [.55]) {
@@ -60,7 +59,7 @@ export function guideMarkup(digit) {
   });
   const [sx, sy] = strokes[0][0];
   return dots
-    + `<g fill="${COLOR}" font-size="18" font-weight="bold">${marks}<circle cx="${fmt(sx)}" cy="${fmt(sy)}" r="7"/></g>`;
+    + `<g class="marks">${marks}<circle cx="${fmt(sx)}" cy="${fmt(sy)}" r="7"/></g>`;
 }
 
 /**

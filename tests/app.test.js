@@ -27,10 +27,10 @@ test('index.html uses only relative, local resources', () => {
 });
 
 test('every fish species has a unique name and draws', () => {
-  assert.equal(new Set(fishData.map(f => f[0])).size, fishData.length);
+  assert.equal(new Set(fishData.map(f => f.name)).size, fishData.length);
   for (const fish of fishData) {
     const svg = fishSVG(fish, false);
     assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
-    assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), fish[0]);
+    assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), fish.name);
   }
 });

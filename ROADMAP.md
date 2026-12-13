@@ -5,35 +5,38 @@ Code geben („Setze Punkt 2 der Roadmap um“).
 
 ## Offen
 
-1. **Echte Schriftproben sammeln.** Die Erkennung kennt für 5 und 6 viele Schreibweisen, sie
-   sind aber von Hand nachgebaut. Mit `?record` ein paar Partien aufnehmen und die JSON-Datei
-   nach `tests/fixtures/` legen; was dann durchfällt, zeigt, welche Varianten noch fehlen.
-2. **Auf echtem iPad gegenprüfen.** Schreiben mit Finger und Stift, Töne, Vorlesen, „Zum
-   Home-Bildschirm“ und Offline-Start sind nur in Chromium getestet.
-3. **Weitere Ziffern abfragen.** Vorlagen und Schreibhilfe für 0–9 sind vorhanden, der Teich kann
-   0–9 Fische anordnen. Es fehlt: Auswahl der Ziffern im Elternbereich, `DIGITS` in `js/game.js`
-   daraus speisen, Fortschrittstabelle erweitern, Erkennung der neuen Ziffern mit echten Proben
-   prüfen (1 und 7 sind sich ähnlich). Bewusst zurückgestellt.
-4. **Album spannender machen.** Zehn Arten sind nach zwei, drei guten Partien komplett. Ideen:
-   seltene Arten nur bei drei Sternen, Zähler pro Art, mehr Arten.
-5. **Schwache Ziffer häufiger üben.** Die Reihenfolge ist gleichverteilt; der Fortschritt pro
-   Ziffer könnte sie gewichten (z. B. mehr 6, wenn die 6 oft gespiegelt wird).
-6. **Dark Mode.** Bisher nur das helle Farbschema.
+1. **Echte Schriftproben einpflegen.** Das Spiel sammelt sie inzwischen selbst (Elternbereich →
+   Schriftproben). Sobald Dateien vorliegen: nach `tests/fixtures/` legen und die Erkennung
+   daran abstimmen. Bisher sind alle Varianten und Fixtures von Hand nachgebaut.
+2. **Weitere Ziffern absichern.** 0–4 und 7–9 lassen sich zuschalten, sind aber nur mit
+   künstlich verformten Vorlagen geprüft und haben keine Handschrift-Varianten wie 5 und 6.
+   Die schmale 1 wird am ehesten nicht erkannt. Braucht echte Proben (Punkt 1).
+3. **Auf echtem iPad/iPhone gegenprüfen.** Töne, Vorlesen bei Stummschalter, Teilen der
+   Schriftproben, „Zum Home-Bildschirm“ und Offline-Start sind nur in Chromium getestet.
+4. **Seltene Fische.** Das Album füllt sich mit je einem Fisch pro Stern. Denkbar: Arten, die es
+   nur bei drei Sternen gibt, oder ein zweites Album.
+5. **Elternbereich schützen.** Ein Kind kann ihn aufklappen und Einstellungen ändern oder den
+   Fortschritt löschen (dafür gibt es nur eine Rückfrage).
 
 ## Erledigt
 
 - Minifizierte Einzeldatei in lesbare Module aufgeteilt, Unit-Tests, CI
-- Texte auf ein Minimum reduziert, Knöpfe als Symbole
-- Erkennung kennt alle Ziffern als Gegenbeispiele: 0, 3, 8, 9 gehen nicht mehr als 5 oder 6
-  durch; mehrere Schreibvarianten pro Ziffer; Aufnahmemodus `?record` für Schriftproben
-- Teich: wechselnde Anordnungen (Reihen, Würfelbild, Fünferreihe, verstreut), sanfte Bewegung,
-  Pflanzen und Blasen; zehn Fischarten
+- Texte auf ein Minimum reduziert, Knöpfe als Symbole; Hinweis direkt über dem Schreibfeld,
+  alles passt ohne Scrollen auf ein Handy
+- Erkennung: Vorlagen und Handschrift-Varianten, Strukturprüfung über Schlaufen, Regeln für die
+  Schreibfolge; Fixtures für eine fälschlich abgelehnte 5 und fälschlich akzeptierte 4 und „B“
+- Schriftproben: die letzten 50 Versuche bleiben auf dem Gerät, „falsch bewertet“ markieren,
+  als Test-Datei speichern oder teilen
+- Falsche Schreibfolge: Stift zeigt es, zweiter Versuch für die restlichen Punkte
+- Ziffern, die schwerfallen, kommen häufiger; Ziffernauswahl 0–9 im Elternbereich
+- Helles und dunkles Farbschema; Tinte passt sich dem Schreibfeld an
+- Teich: wechselnde Anordnungen, sanfte Bewegung, Pflanzen und Blasen
+- Zehn neu gezeichnete Fischarten; Album mit einem Fisch je Stern und Zähler
 - Stufen Nachspuren / Schreiben / Profi
-- Töne, vorgelesene Hinweise, Erfolgs- und Fehleranimation; abschaltbar
+- Töne, vorgelesene Hinweise, „Ton testen“, Erfolgs- und Fehleranimation
 - Animierte Schreibhilfe, erzeugt aus den Vorlagen der Erkennung
 - Fehlversuch wird blass und vom nächsten Strich ersetzt
-- Sterne und Fischalbum am Ende, Bestwert
 - Offline-fähig und installierbar (Manifest, Icons, Service Worker)
 - Fortschritt pro Ziffer und Einstellungen in `localStorage`, Übersicht im Elternbereich
 - Playwright-Tests für ganze Partien (Desktop und Handy), ESLint, beides in CI
-- Kontraste geprüft und nachgebessert, sichtbarer Fokus, `prefers-reduced-motion`
+- Kontraste geprüft, sichtbarer Fokus, `prefers-reduced-motion`

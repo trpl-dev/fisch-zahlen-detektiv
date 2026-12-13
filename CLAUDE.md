@@ -6,11 +6,15 @@ ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
 
 ## Leitplanken
 
-- **Abgefragt werden nur 5 und 6** (`DIGITS` in `js/game.js`). Die Erkennung kennt alle Ziffern
-  0–9, aber nur als Gegenbeispiele. Weitere Ziffern erst freischalten, wenn es gewünscht ist.
+- **Voreingestellt sind nur 5 und 6** (`DEFAULT_DIGITS` in `js/store.js`). Eltern können im
+  Elternbereich weitere Ziffern zuschalten; erprobt und mit Handschrift-Varianten abgesichert
+  sind aber nur 5 und 6. Die Voreinstellung nicht ohne Auftrag ändern.
 - **So wenig Text wie möglich.** Das Kind lernt gerade erst lesen: Symbole statt Wörter auf
   Knöpfen (mit `aria-label`), Hinweise höchstens ein kurzer Satz, keine Erklärtexte. Längere
-  Texte nur im eingeklappten Elternbereich.
+  Texte nur im eingeklappten Elternbereich. Aufgabe und Hinweise teilen sich eine Zeile direkt
+  über dem Schreibfeld (`#message`) – unten würde sie die Leiste des Browsers verdecken.
+- **Alles Wichtige ohne Scrollen:** Teich, Hinweis, Schreibfeld und Knöpfe müssen auf ein Handy
+  mit eingeblendeten Browserleisten passen (390×664, ein E2E-Test prüft das).
 - **Kein Build-Schritt, keine Laufzeit-Abhängigkeiten.** Reines HTML, CSS und ES-Module. GitHub
   Pages liefert den Branch `main` unverändert aus (https://trpl-dev.github.io/fisch-zahlen-detektiv/)
   – was in `main` liegt, ist live. `node_modules` gibt es nur für Lint und E2E-Tests.
@@ -31,8 +35,9 @@ ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
 | `js/templates.js` | Wie jede Ziffer geschrieben wird (Striche, Varianten). Reine Daten |
 | `js/recognizer.js` | Handschrifterkennung. Rein funktional, **kein DOM** |
 | `js/pond.js` | Anordnung der Fische (Reihen, Würfelbild, Fünferreihe, verstreut). Kein DOM |
-| `js/store.js` | Einstellungen, Fortschritt, Fischalbum (`localStorage` wird hereingereicht) |
-| `js/fish.js` | Fischarten und ihre SVG-Zeichnung |
+| `js/practice.js` | Welche Ziffern in einer Partie drankommen (schwache häufiger). Kein DOM |
+| `js/store.js` | Einstellungen, Fortschritt, Fischalbum, Schriftproben (`localStorage` wird hereingereicht) |
+| `js/fish.js` | Zehn Fischarten, gezeichnet aus Merkmalen (Körperprofil, Flossen, Farben, Muster) |
 | `js/guide.js` | Schreibhilfe: gepunktete Ziffer, Pfeile, animierter Stift – erzeugt aus `templates.js` |
 | `js/audio.js` | Töne (Web Audio, ohne Dateien) und Vorlesen (`speechSynthesis`) |
 | `js/game.js` | Spielablauf, Punkte, Schreibfeld (Canvas + Touch/Pointer), Elternbereich |
@@ -66,9 +71,9 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
    (`expectedMargin`). „Gespiegelt“ gibt es nur für die abgefragte Ziffer und nur, wenn ihr
    Spiegelbild klar besser passt als das Original (`minMirrorMargin`).
 3. Strukturprüfung (`STRUCTURE`, über `loops()`): Eine 6 hat genau eine geschlossene Schlaufe
-   unten und keine oben, eine 5 hat keine. Das trennt 5 und 6 voneinander und von 4, 8, 9, 0 –
-   die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
-4. `proper` für 5 und 6 über Regeln (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
+   unten und keine oben, eine 5 hat keine, eine 8 zwei usw. Das trennt 5 und 6 voneinander und
+   von 4, 8, 9, 0 – die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
+4. `proper` über Regeln je Ziffer (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
    kommt, in welche Richtung er läuft – nicht über den Vergleich mit einer exakten Form.
 
 **Beide Richtungen zählen.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
@@ -82,18 +87,22 @@ Handschrift-Varianten (`HANDWRITTEN`: eckig, schräg, kleiner Bauch, gerader Abs
 anderen Ziffern dienen nur als Gegenbeispiele. Die erste Variante einer Ziffer ist die, die die
 Schreibhilfe zeigt. Schwellwerte stehen in `LIMITS` (`js/recognizer.js`).
 
-**Wenn eine Schreibweise nicht erkannt wird:** nachstellen oder mit `?record` aufnehmen (im
-Elternbereich als JSON speichern), als Datei nach `tests/fixtures/` legen – der Test schlägt
-dann fehl – und danach die Erkennung anpassen, meist durch eine weitere Variante in
-`HANDWRITTEN`. Die Fixtures sind aus Screenshots nachgestellt. Die Varianten sind von Hand
-nachgebaut, nicht aus echten Aufnahmen; jede echte Probe ist wertvoll.
+**Wenn etwas falsch bewertet wird:** Das Spiel merkt sich die letzten 50 Versuche auf dem Gerät.
+Im Elternbereich lässt sich der letzte Versuch als „falsch bewertet“ markieren und alles als
+Datei speichern oder teilen (`toFixtures` in `js/store.js`). Die Datei nach `tests/fixtures/`
+legen: Unmarkierte Proben sichern das heutige Urteil ab, markierte verlangen das Gegenteil –
+der Test schlägt dann fehl, bis die Erkennung angepasst ist (meist durch eine weitere Variante
+in `HANDWRITTEN` oder eine Regel in `STRUCTURE`). Die bisherigen Fixtures und Varianten sind
+aus Screenshots nachgestellt, nicht aufgenommen; jede echte Probe ist wertvoll.
 
 ## Punkte (muss zum Elterntext in `index.html` passen)
 
 10 = richtige Ziffer und Schreibfolge · 8 = ebenso, aber mit Schreibhilfe · 6 = richtige Form,
 andere Schreibfolge · ab 2 Fehlversuchen max. 6 · ab 3 Fehlversuchen „Überspringen“ möglich.
-Stufe „Nachspuren“ zeigt die Hilfe immer und zieht dafür nichts ab. Runden mit richtiger
-Schreibfolge bringen die Fischarten des Teichs ins Album.
+Bei richtiger Form mit anderer Schreibfolge gibt es sofort 6 Punkte, der Stift zeigt die
+Schreibfolge, und ein zweiter Versuch bringt den Rest bis 8 – oder das Kind geht mit → weiter.
+Stufe „Nachspuren“ zeigt die Hilfe immer und zieht dafür nichts ab. Am Ende kommt je Stern
+ein Fisch ins Album, fehlende Arten zuerst.
 Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js`.
 
 ## Fallstricke
@@ -103,11 +112,16 @@ Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js
   für Maus und Stift und ignorieren `pointerType === 'touch'`. Nicht auf reine Pointer Events
   „vereinfachen“, ohne auf einem echten iPad zu testen.
 - **Töne und Sprache** brauchen auf iOS eine Berührung als Auslöser; deshalb gibt es sie nur als
-  Reaktion auf Knöpfe.
+  Reaktion auf Knöpfe. Der Stummschalter des Geräts lässt sich nicht abfragen; dafür gibt es
+  „Ton testen“ im Elternbereich.
 - **Neue Datei unter `js/`:** auch in `FILES` in `sw.js` eintragen (ein Test prüft das), sonst
   fehlt sie offline. Der Service Worker lädt „Netz zuerst“; ein Cache-Name-Wechsel ist nur nötig,
   wenn Dateien entfallen.
 - **Teich:** `.pond` ist fest doppelt so breit wie hoch; `js/pond.js` rechnet damit.
+- **Farben:** stehen als CSS-Variablen in `:root`, mit dunklem Satz für
+  `prefers-color-scheme: dark`. Der Canvas folgt CSS nicht: `refreshInk()` wählt die Tinte nach
+  der tatsächlich berechneten Hintergrundfarbe des Schreibfelds – das greift auch, wenn ein
+  Browser die Seite von sich aus abdunkelt (so war die Schrift einmal fast unsichtbar).
 - **Canvas-Größe:** Striche liegen in CSS-Pixeln vor; `resize()` skaliert sie bei Drehung mit.
   Die Schreibhilfe liegt als SVG mit `preserveAspectRatio="none"` unter dem Canvas.
 - **Erkennung ändern:** erst einen Test schreiben, der das gewünschte Verhalten zeigt.

@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0c5162">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8f5f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10262b" media="(prefers-color-scheme: dark)">
   <meta name="description" content="Fische zählen und Zahlen schreiben lernen.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -33,12 +35,13 @@
 
     <section class="panel">
       <div class="drawtitle">
-        <h2>Schreibe die Zahl!</h2>
+        <!-- task and hints share one place, right above the pad where the child looks -->
+        <div id="message" class="message" role="status" aria-live="polite">Schreibe die Zahl!</div>
         <button id="guideBtn" aria-label="Schreibhilfe">?</button>
       </div>
       <div class="pad" id="pad">
         <svg id="guide" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
-          <path class="lines" d="M0 32 H360 M0 140 H360 M0 248 H360" stroke="#d8e6e5" stroke-dasharray="6 7" fill="none"/>
+          <path class="lines" d="M0 32 H360 M0 140 H360 M0 248 H360"/>
           <g id="guideDigit"></g>
         </svg>
         <canvas id="ink" role="img" aria-label="Schreibfeld für die Ziffer"></canvas>
@@ -48,7 +51,6 @@
         <button class="primary" id="checkBtn" aria-label="Prüfen">✓</button>
         <button class="primary hidden" id="nextBtn" aria-label="Weiter">→</button>
       </div>
-      <div id="message" class="message" role="status" aria-live="polite"></div>
     </section>
   </div>
 
@@ -64,6 +66,12 @@
     <summary>Für Eltern</summary>
 
     <fieldset>
+      <legend>Ziffern</legend>
+      <div class="digits" id="digitChoice"></div>
+      <p>Erprobt sind 5 und 6. Die anderen Ziffern erkennt das Spiel noch weniger zuverlässig.</p>
+    </fieldset>
+
+    <fieldset>
       <legend>Stufe</legend>
       <label><input type="radio" name="level" value="trace"> Nachspuren – die Schreibhilfe ist immer zu sehen</label>
       <label><input type="radio" name="level" value="write"> Schreiben – Schreibhilfe auf Wunsch</label>
@@ -74,6 +82,8 @@
       <legend>Ton</legend>
       <label><input type="checkbox" id="optSound"> Töne</label>
       <label><input type="checkbox" id="optSpeech"> Hinweise vorlesen</label>
+      <button id="soundTestBtn">Ton testen</button>
+      <p>Nichts zu hören? Lautstärke und Stummschalter des Geräts prüfen.</p>
     </fieldset>
 
     <fieldset>
@@ -86,13 +96,15 @@
       <button id="resetBtn">Fortschritt löschen</button>
     </fieldset>
 
-    <fieldset id="recordBox" class="hidden">
-      <legend>Aufnahme</legend>
-      <p><span id="recordCount">0</span> Schriftproben in dieser Sitzung</p>
-      <button id="exportBtn">Als JSON speichern</button>
+    <fieldset>
+      <legend>Schriftproben</legend>
+      <div class="last" id="lastSample"></div>
+      <button id="disputeBtn" aria-pressed="false">Das war falsch bewertet</button>
+      <p><span id="sampleCount">0</span> Versuche gespeichert, nur auf diesem Gerät. Als Datei helfen sie, die Erkennung zu verbessern.</p>
+      <button id="exportBtn">Schriftproben speichern</button>
     </fieldset>
 
-    <p>10 Punkte: richtige Ziffer und Schreibfolge (8 mit Schreibhilfe). 6 Punkte: richtige Ziffer, andere Schreibfolge. Spiegelverkehrt oder falsch: neuer Versuch, ab dem dritten Versuch höchstens 6 Punkte. Nach drei Fehlversuchen kann die Runde übersprungen werden. Gut geschriebene Runden bringen die Fische ins Album. Alles bleibt auf diesem Gerät; die Erkennung kann sich irren.</p>
+    <p>10 Punkte: richtige Ziffer und Schreibfolge (8 mit Schreibhilfe). 6 Punkte: richtige Ziffer, andere Schreibfolge – dann zeigt der Stift, wie es geht, und ein zweiter Versuch bringt die restlichen Punkte. Spiegelverkehrt oder falsch: neuer Versuch, ab dem dritten Versuch höchstens 6 Punkte. Nach drei Fehlversuchen kann die Runde übersprungen werden. Ziffern, die noch schwerfallen, kommen häufiger. Je Stern gibt es am Ende einen Fisch fürs Album. Die Erkennung kann sich irren.</p>
   </details>
 </main>
 <script type="module" src="js/game.js"></script>

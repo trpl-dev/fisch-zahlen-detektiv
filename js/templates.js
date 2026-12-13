@@ -3,8 +3,6 @@
 // Coordinates are a unit box, x to the right, y downwards. Each digit has one or
 // more variants; the first variant is the one taught in the writing guide.
 //   strokes  in the order and direction they should be written
-//   taught   false: the shape counts as the digit, but never as "proper" writing
-//            (only for digits without a rule in WRITING_RULES, see recognizer.js)
 //   aspect   real width / height, used to draw the guide and to keep thin digits thin
 //   mirror   false for shapes that look the same mirrored
 
@@ -112,7 +110,7 @@ export const DIGIT_VARIANTS = {
     // up to the top, then straight down
     { strokes: [[[0, .40], [1, 0], [1, 1]]], aspect: .38 },
     { strokes: [[[0, .28], [1, 0], [1, 1]]], aspect: .2 },
-    { strokes: [[[.5, 0], [.5, 1]]], aspect: .02, mirror: false, taught: false },
+    { strokes: [[[.5, 0], [.5, 1]]], aspect: .02, mirror: false },
   ],
   2: [
     // over the top, down to the left, bottom bar to the right
@@ -126,7 +124,7 @@ export const DIGIT_VARIANTS = {
     // 1: down to the left, then to the right. 2: straight down
     { strokes: [[[.55, 0], [0, .66], [1, .66]], [[.72, .28], [.72, 1]]] },
     // closed top, as in print
-    { strokes: [[[.72, 0], [0, .66], [1, .66]], [[.72, 0], [.72, 1]]], taught: false },
+    { strokes: [[[.72, 0], [0, .66], [1, .66]], [[.72, 0], [.72, 1]]] },
   ],
   5: [
     { strokes: five },

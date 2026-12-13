@@ -55,7 +55,8 @@ test('a perfect game gives 100 points, three stars and fish for the album', asyn
   }
   await expect(page.locator('#finalScore')).toHaveText('⭐⭐⭐');
   await expect(page.locator('#finalText')).toContainText('100 / 100');
-  expect(await page.locator('#album .new').count()).toBeGreaterThan(0);
+  // one fish per star goes into the album
+  await expect(page.locator('#album .new')).toHaveCount(3);
 
   await page.getByRole('button', { name: 'Noch einmal' }).click();
   await expect(page.locator('#round')).toHaveText('1 / 10');
@@ -76,11 +77,29 @@ test('a mirrored digit is caught, the guide appears and the next try replaces th
   await expect(page.locator('#message')).toHaveText('Super! +8');
 });
 
-test('right digit in the wrong stroke direction gives 6 points', async ({ page }) => {
+test('right digit in the wrong stroke direction: 6 points, then a second try for the rest', async ({ page }) => {
   const digit = await fishInPond(page);
   await write(page, digit, { reverse: true });
   await check(page);
   await expect(page.locator('#message')).toContainText('Richtig! +6');
+  await expect(page.locator('#guideDigit path').first()).toBeAttached();
+  await expect(page.locator('#score')).toHaveText('6');
+
+  await write(page, digit);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +2');
+  await expect(page.locator('#score')).toHaveText('8');
+  await next(page);
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+});
+
+test('after the wrong stroke direction the child may also just go on', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit, { reverse: true });
+  await check(page);
+  await next(page);
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+  await expect(page.locator('#score')).toHaveText('6');
 });
 
 test('the wrong number asks to count again; after three misses the round can be skipped', async ({ page }) => {
@@ -173,4 +192,72 @@ test('the page fits a phone screen without horizontal scrolling', async ({ page 
   await page.locator('#parents summary').click();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('pond, hint, pad and buttons are visible together on a phone with browser bars', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.reload();
+  const digit = await fishInPond(page);
+  await write(page, digit, { mirror: true });
+  await check(page);
+  for (const id of ['#pond', '#message', '#pad', '#checkBtn']) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+});
+
+for (const scheme of ['light', 'dark']) {
+  test(`the ink stands out from the pad in the ${scheme} colour scheme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.reload();
+    await write(page, 5);
+    // compare a pixel on the first stroke with the empty corner of the pad
+    const [start] = (await padStrokes(page, 5))[0];
+    const contrast = await page.evaluate(([x, y]) => {
+      const canvas = document.getElementById('ink');
+      const rect = canvas.getBoundingClientRect();
+      const k = canvas.width / rect.width;
+      const [r, g, b, a] = canvas.getContext('2d').getImageData((x - rect.left) * k, (y - rect.top + 6) * k, 1, 1).data;
+      const pad = getComputedStyle(document.getElementById('pad')).backgroundColor.match(/[\d.]+/g).map(Number);
+      const luminance = ([r, g, b]) => (r * 299 + g * 587 + b * 114) / 1000;
+      return a ? Math.abs(luminance([r, g, b]) - luminance(pad)) : 0;
+    }, start);
+    expect(contrast).toBeGreaterThan(120);
+  });
+}
+
+test('parents can pick other digits', async ({ page }) => {
+  await page.locator('#parents summary').click();
+  await page.getByLabel('3', { exact: true }).check();
+  await page.getByLabel('5', { exact: true }).uncheck();
+  await page.getByLabel('6', { exact: true }).uncheck();
+  expect(await fishInPond(page)).toBe(3);
+  await write(page, 3);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+  // the last digit cannot be switched off
+  await page.getByLabel('3', { exact: true }).uncheck({ force: true }).catch(() => {});
+  await expect(page.getByLabel('3', { exact: true })).toBeChecked();
+});
+
+test('attempts are kept as samples; a parent can dispute the last one and save them', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, other(digit));
+  await check(page);
+  await page.locator('#parents summary').click();
+  await expect(page.locator('#sampleCount')).toHaveText('1');
+  await expect(page.locator('#lastSample')).toContainText(`${digit} gefragt, als andere Zahl gewertet`);
+  await page.getByRole('button', { name: 'Das war falsch bewertet' }).click();
+  await expect(page.locator('#disputeBtn')).toHaveAttribute('aria-pressed', 'true');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Schriftproben speichern' }).click();
+  const fs = await import('node:fs');
+  const saved = JSON.parse(fs.readFileSync(await (await download).path(), 'utf8'));
+  expect(saved).toHaveLength(1);
+  // disputed: the digit that was asked for should have been accepted
+  expect(saved[0]).toMatchObject({ expected: digit });
+  expect(saved[0].label).toBeUndefined();
+  expect(saved[0].note).toContain('disputed');
+
+  await page.reload();
+  await page.locator('#parents summary').click();
+  await expect(page.locator('#sampleCount')).toHaveText('1');
 });

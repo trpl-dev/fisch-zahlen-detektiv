@@ -11,6 +11,7 @@ const FILES = [
   'js/templates.js',
   'js/fish.js',
   'js/pond.js',
+  'js/practice.js',
   'js/guide.js',
   'js/audio.js',
   'js/store.js',

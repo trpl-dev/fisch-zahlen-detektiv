@@ -1,5 +1,5 @@
-// Handwriting engine: normalized arc-length samples, symmetric shape distance,
-// ordered stroke comparison.
+// Handwriting engine: ink normalized by its centre and spread, symmetric shape
+// distance to templates, closed loops as structure, rules for the stroke order.
 //
 // Pure module without DOM access, so it runs in the browser and under Node (tests).
 // A point is [x, y]; a stroke is a list of points; a drawing is a list of strokes.
@@ -15,9 +15,6 @@ export const LIMITS = {
   maxShapeError: .1,        // worse than this is "unclear"
   expectedMargin: .02,      // the digit that is asked for wins against others that fit about as well
   minMirrorMargin: .012,    // a mirrored match must beat the normal one by this much
-  maxOrderedError: .27,     // stroke vs. template stroke, point by point
-  maxStartError: .32,       // where a stroke begins ...
-  maxEndError: .38,         // ... and ends
 };
 
 export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -100,13 +97,6 @@ export function shape(a, b) {
   return cloudDistance(cloud(a), cloud(b));
 }
 
-/** Point-by-point distance of two strokes; sensitive to writing direction. */
-export function ordered(a, b) {
-  const x = resample(a, 32);
-  const y = resample(b, 32);
-  return x.reduce((sum, p, i) => sum + dist(p, y[i]), 0) / 32;
-}
-
 /** Template strokes in real proportions (unit height, width = aspect). */
 export function realStrokes(variant) {
   const aspect = variant.aspect ?? .62;
@@ -120,18 +110,9 @@ for (const [key, variants] of Object.entries(DIGIT_VARIANTS)) {
     const base = normalize(realStrokes(variant)).s;
     for (const mirror of variant.mirror === false ? [false] : [false, true]) {
       const s = base.map(t => t.map(p => [mirror ? 1 - p[0] : p[0], p[1]]));
-      templates.push({ digit: Number(key), mirror, taught: variant.taught !== false, variant, s, cloud: cloud(s) });
+      templates.push({ digit: Number(key), mirror, variant, s, cloud: cloud(s) });
     }
   }
-}
-
-/** Was the drawing written with the stroke order and direction of this template? */
-function followsTemplate(s, template) {
-  const L = LIMITS;
-  return s.length === template.length && s.every((stroke, i) =>
-    ordered(stroke, template[i]) < L.maxOrderedError
-    && dist(stroke[0], template[i][0]) < L.maxStartError
-    && dist(stroke.at(-1), template[i].at(-1)) < L.maxEndError);
 }
 
 const box = stroke => {
@@ -146,41 +127,68 @@ const turning = stroke => stroke.reduce((sum, p, i) => {
   return sum + p[0] * q[1] - q[0] * p[1];
 }, 0);
 
+const isFlat = stroke => { const b = box(stroke); return b.right - b.left > 2 * (b.bottom - b.top); };
+const isUpright = stroke => { const b = box(stroke); return b.bottom - b.top > 2 * (b.right - b.left); };
+/** Does the stroke set off to the left? */
+const startsLeftwards = stroke => resample(stroke, 25)[3][0] < stroke[0][0];
+
 /**
- * Stroke order rules for the digits the game teaches. They describe what matters
- * (where to start, which stroke comes first, which way it runs) instead of comparing
- * with one exact shape, so that every handwriting can pass.
- * `s` is the drawing with y scaled so that 0 is its top and 1 its bottom.
+ * Stroke order rules. They describe what matters (where to start, which stroke comes
+ * first, which way it runs) instead of comparing with one exact shape, so that every
+ * handwriting can pass. `s` is the drawing scaled to its bounding box: x and y run
+ * from 0 (left, top) to 1 (right, bottom). Points are [x, y].
  */
 const WRITING_RULES = {
-  // 1: down and around the belly. 2: the bar on top, left to right.
-  5(s) {
-    if (s.length !== 2) return false;
-    const [main, bar] = s;
-    const b = box(bar);
-    return main[0][1] < .3                                // starts at the top
-      && main.at(-1)[1] > .6                              // ends at the bottom
-      && b.bottom < .35                                   // the bar sits on top ...
-      && b.right - b.left > 2 * (b.bottom - b.top)        // ... is flat ...
-      && bar.at(-1)[0] > bar[0][0];                       // ... and runs to the right
-  },
+  // from the top, round to the left, closed
+  0: s => s.length === 1
+    && s[0][0][1] < .35
+    && dist(s[0][0], s[0].at(-1)) < .45
+    && turning(s[0]) < 0,
+  // (up to the top and) straight down
+  1: s => s.length === 1
+    && s[0][0][1] < .7
+    && s[0].at(-1)[1] > .8,
+  // over the top, down to the left, along the bottom to the right
+  2: s => s.length === 1
+    && s[0][0][1] < .45 && s[0][0][0] < .6
+    && s[0].at(-1)[1] > .75 && s[0].at(-1)[0] > .6,
+  // from top left, two bumps, ending bottom left
+  3: s => s.length === 1
+    && s[0][0][1] < .35 && s[0][0][0] < .6
+    && s[0].at(-1)[1] > .65 && s[0].at(-1)[0] < .6,
+  // 1: down to the left and across. 2: the upright stroke, downwards
+  4: s => s.length === 2
+    && s[0][0][1] < .3 && s[0].at(-1)[0] > .6
+    && isUpright(s[1]) && s[1].at(-1)[1] > s[1][0][1] && s[1].at(-1)[1] > .8,
+  // 1: down and around the belly. 2: the bar on top, left to right
+  5: s => s.length === 2
+    && s[0][0][1] < .3 && s[0].at(-1)[1] > .6
+    && box(s[1]).bottom < .35 && isFlat(s[1]) && s[1].at(-1)[0] > s[1][0][0],
   // one stroke from the top, down the left side, closing the belly to the right
-  6(s) {
-    if (s.length !== 1) return false;
-    const [stroke] = s;
-    return stroke[0][1] < .3                              // starts at the top
-      && stroke.at(-1)[1] > .35                           // ends in the belly
-      && turning(stroke) < 0;                             // swings to the left first
-  },
+  6: s => s.length === 1
+    && s[0][0][1] < .3
+    && s[0].at(-1)[1] > .35
+    && turning(s[0]) < 0,
+  // bar to the right, then down; a cross bar may follow
+  7: s => (s.length === 1 || s.length === 2)
+    && s[0][0][1] < .25 && s[0][0][0] < .45 && s[0].at(-1)[1] > .8
+    && (s.length === 1 || isFlat(s[1])),
+  // from the top to the left, like an S, and back up
+  8: s => s.length === 1
+    && s[0][0][1] < .3 && s[0].at(-1)[1] < .45
+    && startsLeftwards(s[0]),
+  // circle to the left from the top right, then down
+  9: s => s.length === 1
+    && s[0][0][1] < .45 && s[0][0][0] > .5
+    && s[0].at(-1)[1] > .7
+    && startsLeftwards(s[0]),
 };
 
 function isProper(digit, s) {
-  if (WRITING_RULES[digit]) {
-    const b = box(s.flat());
-    const height = b.bottom - b.top || 1;
-    return WRITING_RULES[digit](s.map(stroke => stroke.map(p => [p[0], (p[1] - b.top) / height])));
-  }
-  return templates.some(t => t.digit === digit && !t.mirror && t.taught && followsTemplate(s, t.s));
+  const b = box(s.flat());
+  const width = b.right - b.left || 1;
+  const height = b.bottom - b.top || 1;
+  return WRITING_RULES[digit](s.map(stroke => stroke.map(p => [(p[0] - b.left) / width, (p[1] - b.top) / height])));
 }
 
 /**
@@ -248,6 +256,10 @@ export function loops(strokes, thickness) {
 
 const PEN = .05;        // pen width for looking at the drawing as it is
 const MIN_LOOP = .03;   // smaller loops are slips of the pen
+const THICKER = [PEN, .12, .2];   // a thicker pen forgives a loop that is not quite closed
+
+const hasLoop = (strokes, pens, test) => pens.some(pen => loops(strokes, pen).some(l => l.area >= .01 && test(l)));
+const noLoop = (strokes, test, min = MIN_LOOP) => !loops(strokes, PEN).some(l => l.area >= min && test(l));
 
 /**
  * What a digit must look like, whatever the handwriting: a 6 has one closed loop at
@@ -255,12 +267,16 @@ const MIN_LOOP = .03;   // smaller loops are slips of the pen
  * This is checked in addition to the comparison with the templates.
  */
 const STRUCTURE = {
-  5: strokes => !loops(strokes, PEN).some(l => l.area >= MIN_LOOP),
-  6(strokes) {
-    if (loops(strokes, PEN).some(l => l.area >= MIN_LOOP && l.y <= .45)) return false;
-    // a thicker pen forgives a belly that is not quite closed
-    return [PEN, .12, .2].some(pen => loops(strokes, pen).some(l => l.area >= .01 && l.y > .45 && l.top > .2));
-  },
+  0: s => hasLoop(s, [PEN, .12], l => l.area >= .15),
+  1: s => noLoop(s, () => true, .06),
+  2: s => noLoop(s, () => true, .06),
+  3: s => noLoop(s, () => true, .06),
+  4: s => noLoop(s, l => l.y > .6),
+  5: s => noLoop(s, () => true),
+  6: s => noLoop(s, l => l.y <= .45) && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2),
+  7: s => noLoop(s, () => true, .06),
+  8: s => hasLoop(s, [PEN, .12], l => l.y < .5) && hasLoop(s, [PEN, .12], l => l.y > .5),
+  9: s => noLoop(s, l => l.y > .6) && hasLoop(s, THICKER, l => l.y < .5),
 };
 
 /**

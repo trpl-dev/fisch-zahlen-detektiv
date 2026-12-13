@@ -4,29 +4,31 @@ import { fishData, fishSVG } from './fish.js';
 import { arrange, fishHeight } from './pond.js';
 import { guideMarkup, playGuide } from './guide.js';
 import { playSound, say } from './audio.js';
+import { makeSequence } from './practice.js';
 import * as store from './store.js';
 
-const DIGITS = [5, 6];          // the digits that are asked for
 const ROUNDS = 10;
 const POINTS = { proper: 10, properWithHelp: 8, shapeOnly: 6 };
 const CAP_AFTER_ATTEMPTS = 2;   // from this many failed attempts on, at most POINTS.shapeOnly
 const SKIP_AFTER_ATTEMPTS = 3;
-const INK = '#164b62';
-const STALE_INK = '#b7c8cb';
+const INKS = {
+  light: { ink: '#164b62', stale: '#b7c8cb' },   // on a light pad
+  dark: { ink: '#e6f5f6', stale: '#587177' },    // on a dark pad
+};
 
 const $ = id => document.getElementById(id);
 const canvas = $('ink');
 const ctx = canvas.getContext('2d');
 const state = store.load(localStorage);
 const settings = state.settings;
-const recording = new URLSearchParams(location.search).has('record');
-const samples = [];
+const samples = store.loadSamples(localStorage);
 
 // Drawing state. Stroke points are CSS pixels relative to the canvas.
 let strokes = [];
 let active = null;      // stroke currently being drawn
 let activeId = null;    // pointer id (number) or 'touch<identifier>' of that stroke
-let stale = false;      // ink of a failed attempt: shown pale, replaced by the next stroke
+let stale = false;      // ink of a judged attempt: shown pale, replaced by the next stroke
+let inks = INKS.light;
 let size = { w: 0, h: 0 };
 
 // Game state
@@ -36,9 +38,8 @@ let score = 0;
 let attempts = 0;       // failed attempts in the current round
 let helpUsed = false;
 let locked = false;     // round solved, pad frozen
-let skippable = false;
-let species = [];       // fish in the current pond
-let caught = new Set(); // species collected in this game
+let passable = false;   // the child may move on although the round is still open
+let roundPoints = 0;    // points already given in this round
 let stopGuide = () => {};
 
 function shuffle(a) {
@@ -49,11 +50,13 @@ function shuffle(a) {
   return a;
 }
 
-/** ROUNDS digits, every digit equally often, never the same order twice in a row. */
-function makeSequence() {
-  const out = [];
-  while (out.length < ROUNDS) out.push(...shuffle([...DIGITS]));
-  return shuffle(out.slice(0, ROUNDS));
+/**
+ * Pick the ink to contrast with the pad as it is really shown. The canvas does not
+ * follow CSS, and some browsers darken pages on their own.
+ */
+function refreshInk() {
+  const [r, g, b] = (getComputedStyle($('pad')).backgroundColor.match(/[\d.]+/g) ?? [255, 255, 255]).map(Number);
+  inks = (r * 299 + g * 587 + b * 114) / 1000 < 128 ? INKS.dark : INKS.light;
 }
 
 // ---------------------------------------------------------------- drawing pad
@@ -71,12 +74,13 @@ function resize() {
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  refreshInk();
   draw();
 }
 
 function draw() {
   ctx.clearRect(0, 0, size.w, size.h);
-  ctx.strokeStyle = ctx.fillStyle = stale ? STALE_INK : INK;
+  ctx.strokeStyle = ctx.fillStyle = stale ? inks.stale : inks.ink;
   ctx.lineWidth = 7;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -105,7 +109,7 @@ function point(e) {
 function beginInput(id, p) {
   if (locked || active !== null) return;
   if (stale) {
-    // a new attempt replaces the failed one
+    // a new attempt replaces the one that was judged
     strokes = [];
     stale = false;
   }
@@ -180,11 +184,19 @@ canvas.addEventListener('lostpointercapture', e => finishInput(e.pointerId));
 
 // ------------------------------------------------------------------------- UI
 
-/** Show a hint; `spoken` is read aloud (defaults to the text without points). */
+const TASK = 'Schreibe die Zahl!';
+
+/** Show a hint above the pad; `spoken` is read aloud (defaults to the text). */
 function message(text, style = '', spoken = text) {
   $('message').textContent = text;
   $('message').className = 'message ' + style;
   if (settings.speech && spoken) say(spoken);
+}
+
+/** Back to the plain task, without reading it aloud again. */
+function resetMessage() {
+  $('message').textContent = TASK;
+  $('message').className = 'message';
 }
 
 const sound = name => { if (settings.sound) playSound(name); };
@@ -224,7 +236,6 @@ const BUBBLES = [12, 31, 58, 77, 90]
 function fillPond(count) {
   // one or two species per round
   const pool = shuffle([...fishData]).slice(0, Math.random() < .5 ? 1 : 2);
-  species = pool.map(f => f[0]);
   const fish = shuffle(Array.from({ length: count }, (_, i) => pool[i % pool.length]));
   const { width, positions } = arrange(count);
   const pond = $('pond');
@@ -241,8 +252,7 @@ function fillPond(count) {
 function start() {
   round = 0;
   score = 0;
-  caught = new Set();
-  sequence = makeSequence();
+  sequence = makeSequence(settings.digits, state.recent, ROUNDS);
   $('score').textContent = 0;
   $('finish').classList.add('hidden');
   $('play').classList.remove('hidden');
@@ -253,7 +263,8 @@ function newRound() {
   attempts = 0;
   helpUsed = false;
   locked = false;
-  skippable = false;
+  passable = false;
+  roundPoints = 0;
   clear();
   hideGuide();
   $('guideBtn').disabled = false;
@@ -265,8 +276,7 @@ function newRound() {
   $('round').setAttribute('aria-label', `Runde ${round + 1} von ${sequence.length}`);
   setProgress(round);
   fillPond(sequence[round]);
-  $('message').textContent = '';
-  $('message').className = 'message';
+  resetMessage();
   if (settings.level === 'trace') showGuide(sequence[round]);
   requestAnimationFrame(resize);
 }
@@ -275,6 +285,16 @@ function outcomeOf(result, digit) {
   if (result.kind === 'digit' && result.digit === digit) return result.proper ? 'proper' : 'shape';
   if (result.kind === 'mirror') return 'mirror';
   return result.kind === 'digit' ? 'wrong' : 'unclear';
+}
+
+/** The round is done: freeze the pad and offer the next round. */
+function lockRound() {
+  locked = true;
+  $('guideBtn').disabled = true;
+  $('clearBtn').disabled = true;
+  $('checkBtn').classList.add('hidden');
+  $('nextBtn').classList.remove('hidden');
+  $('nextBtn').setAttribute('aria-label', 'Weiter');
 }
 
 function check() {
@@ -289,33 +309,51 @@ function check() {
 
   const outcome = outcomeOf(result, digit);
   store.recordAttempt(state, digit, outcome);
-  if (recording) {
-    samples.push({ expected: digit, outcome, pad: [Math.round(size.w), Math.round(size.h)], strokes: strokes.map(s => s.map(p => p.map(v => Math.round(v * 10) / 10))) });
-    $('recordCount').textContent = samples.length;
-  }
+  store.addSample(samples, {
+    expected: digit,
+    outcome,
+    pad: [Math.round(size.w), Math.round(size.h)],
+    strokes: strokes.map(s => s.map(p => p.map(v => Math.round(v * 10) / 10))),
+  });
+  store.saveSamples(localStorage, samples);
 
   if (outcome === 'proper' || outcome === 'shape') {
     let points = outcome === 'proper' ? (helpUsed ? POINTS.properWithHelp : POINTS.proper) : POINTS.shapeOnly;
     if (attempts >= CAP_AFTER_ATTEMPTS) points = Math.min(points, POINTS.shapeOnly);
-    score += points;
+    const gained = Math.max(0, points - roundPoints);
+    const firstSuccess = roundPoints === 0;
+    roundPoints += gained;
+    score += gained;
     $('score').textContent = score;
-    animate($('scoreBox'), 'pulse');
-    locked = true;
-    $('guideBtn').disabled = true;
-    $('clearBtn').disabled = true;
-    $('checkBtn').classList.add('hidden');
-    $('nextBtn').classList.remove('hidden');
+    if (gained) animate($('scoreBox'), 'pulse');
     setProgress(round + 1);
-    animate($('pond'), 'happy');
+
     if (outcome === 'proper') {
-      // well written: the fish of this pond go into the album
-      store.collect(state, species).forEach(name => caught.add(name));
+      lockRound();
+      animate($('pond'), 'happy');
       sound('great');
-      message(`Super! +${points}`, 'good', 'Super!');
-    } else {
+      message(gained ? `Super! +${gained}` : 'Super!', 'good', 'Super!');
+    } else if (attempts >= CAP_AFTER_ATTEMPTS) {
+      // no more points to win in this round
+      lockRound();
       showGuide(digit);
       sound('good');
-      message(`Richtig! +${points} – Schau auf die Pfeile.`, 'hint', 'Richtig! Schau auf die Pfeile.');
+      message(`Richtig! +${gained}`, 'good', 'Richtig!');
+    } else {
+      // right digit, other stroke order: show how it goes and invite another try
+      stale = true;
+      draw();
+      passable = true;
+      if (settings.level !== 'trace') helpUsed = true;
+      showGuide(digit);
+      $('nextBtn').classList.remove('hidden');
+      if (firstSuccess) {
+        animate($('pond'), 'happy');
+        sound('good');
+        message(`Richtig! +${gained} – Jetzt wie der Stift!`, 'hint', 'Richtig! Schreib sie jetzt wie der Stift.');
+      } else {
+        message('Schau auf die Pfeile.', 'hint');
+      }
     }
     store.save(localStorage, state);
     return;
@@ -331,8 +369,8 @@ function check() {
     showGuide(digit);
     helpUsed = true;
   }
-  if (attempts >= SKIP_AFTER_ATTEMPTS) {
-    skippable = true;
+  if (attempts >= SKIP_AFTER_ATTEMPTS && !passable) {
+    passable = true;
     $('nextBtn').classList.remove('hidden');
     $('nextBtn').setAttribute('aria-label', 'Überspringen');
   }
@@ -345,7 +383,7 @@ function check() {
 }
 
 function next() {
-  if (!locked && !skippable) return;
+  if (!locked && !passable) return;
   if (++round >= sequence.length) {
     finish();
     return;
@@ -357,6 +395,8 @@ function finish() {
   const max = sequence.length * POINTS.proper;
   const stars = score >= .9 * max ? 3 : score >= .65 * max ? 2 : 1;
   const isBest = store.recordGame(state, score);
+  // one fish per star for the album
+  const caught = store.catchFish(state, fishData.map(f => f.name), stars);
   store.save(localStorage, state);
   hideGuide();
   window.speechSynthesis?.cancel();
@@ -368,9 +408,9 @@ function finish() {
   $('finalScore').setAttribute('aria-label', `${stars} von 3 Sternen`);
   $('finalText').textContent = `${score} / ${max}${isBest && state.games > 1 ? ' 🏆' : ''}`;
   $('album').innerHTML = fishData.map(f => {
-    const cls = caught.has(f[0]) ? 'new' : state.album[f[0]] ? '' : 'missing';
-    const label = state.album[f[0]] ? f[0] : 'Noch nicht gefangen';
-    return `<div class="${cls}" title="${label}">${fishSVG(f, false)}</div>`;
+    const count = state.album[f.name] ?? 0;
+    const cls = caught.includes(f.name) ? 'new' : count ? '' : 'missing';
+    return `<div class="${cls}" title="${count ? f.name : 'Noch nicht gefangen'}">${fishSVG(f, false)}${count > 1 ? `<b>${count}</b>` : ''}</div>`;
   }).join('');
   sound('fanfare');
   renderParents();
@@ -378,20 +418,59 @@ function finish() {
 
 // --------------------------------------------------------------- parents' area
 
-const OUTCOME_COLUMNS = ['proper', 'shape', 'mirror', 'wrong', 'unclear'];
+const OUTCOME_TEXT = {
+  proper: 'als richtig gewertet',
+  shape: 'als richtig gewertet, andere Schreibfolge',
+  mirror: 'als gespiegelt gewertet',
+  wrong: 'als andere Zahl gewertet',
+  unclear: 'nicht erkannt',
+};
+
+/** Small picture of a handwriting sample. */
+function thumbnail(sample) {
+  const [w, h] = sample.pad;
+  const d = sample.strokes.map(s => 'M' + s.map(p => p.join(' ')).join(' L')).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" style="stroke-width:${Math.round(w / 22)}"/></svg>`;
+}
 
 function renderParents() {
+  $('digitChoice').innerHTML = Array.from({ length: 10 }, (_, d) =>
+    `<label><input type="checkbox" name="digit" value="${d}"${settings.digits.includes(d) ? ' checked' : ''}>${d}</label>`).join('');
   for (const input of document.querySelectorAll('input[name=level]')) input.checked = input.value === settings.level;
   $('optSound').checked = settings.sound;
   $('optSpeech').checked = settings.speech;
-  $('statsBody').innerHTML = DIGITS.map(d => {
+
+  const shown = [...new Set([...settings.digits, ...Object.keys(state.digits).map(Number)])].sort();
+  $('statsBody').innerHTML = shown.map(d => {
     const row = state.digits[d] ?? {};
-    return `<tr><th scope="row">${d}</th>${OUTCOME_COLUMNS.map(o => `<td>${row[o] ?? 0}</td>`).join('')}</tr>`;
+    return `<tr><th scope="row">${d}</th>${store.OUTCOMES.map(o => `<td>${row[o] ?? 0}</td>`).join('')}</tr>`;
   }).join('');
   $('statsSummary').textContent = `Spiele: ${state.games} · Bestwert: ${state.best}`;
+
+  const last = samples.at(-1);
+  $('lastSample').innerHTML = last
+    ? `${thumbnail(last)}<span>Letzter Versuch: ${last.expected} gefragt, ${OUTCOME_TEXT[last.outcome]}.</span>`
+    : '<span>Noch kein Versuch.</span>';
+  $('disputeBtn').disabled = !last;
+  $('disputeBtn').setAttribute('aria-pressed', String(!!last?.disputed));
+  $('disputeBtn').textContent = last?.disputed ? 'Als falsch bewertet markiert ✓' : 'Das war falsch bewertet';
+  $('sampleCount').textContent = samples.length;
+  $('exportBtn').disabled = !samples.length;
+
   document.body.classList.toggle('pro', settings.level === 'pro');
 }
 
+$('digitChoice').onchange = event => {
+  const chosen = [...document.querySelectorAll('input[name=digit]:checked')].map(input => Number(input.value));
+  if (!chosen.length) {
+    // at least one digit has to stay
+    event.target.checked = true;
+    return;
+  }
+  settings.digits = chosen;
+  store.save(localStorage, state);
+  start();
+};
 for (const input of document.querySelectorAll('input[name=level]')) {
   input.onchange = () => {
     settings.level = input.value;
@@ -406,25 +485,42 @@ $('optSpeech').onchange = e => {
   if (!settings.speech) window.speechSynthesis?.cancel();
   store.save(localStorage, state);
 };
+$('soundTestBtn').onclick = () => {
+  playSound('great');
+  say('Hallo, kleiner Detektiv!');
+};
 $('resetBtn').onclick = () => {
   if (!confirm('Fortschritt und Fischalbum löschen?')) return;
   store.resetProgress(state);
   store.save(localStorage, state);
   renderParents();
 };
+$('disputeBtn').onclick = () => {
+  const last = samples.at(-1);
+  if (!last) return;
+  last.disputed = !last.disputed;
+  store.saveSamples(localStorage, samples);
+  renderParents();
+};
+$('exportBtn').onclick = async () => {
+  const name = `schriftproben-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([JSON.stringify(store.toFixtures(samples))], name, { type: 'application/json' });
+  // phones: hand the file to the share sheet (mail, messages, files); elsewhere download it
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Schriftproben' });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
 $('parents').addEventListener('toggle', renderParents);
-
-if (recording) {
-  $('recordBox').classList.remove('hidden');
-  $('exportBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify(samples)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `schrift-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
-}
 
 // --------------------------------------------------------------------- buttons
 
@@ -432,8 +528,7 @@ $('clearBtn').onclick = () => {
   if (locked) return;
   clear();
   sound('pop');
-  $('message').textContent = '';
-  $('message').className = 'message';
+  if (!passable) resetMessage();
 };
 $('checkBtn').onclick = check;
 $('nextBtn').onclick = next;
@@ -446,6 +541,7 @@ $('guideBtn').onclick = () => {
 $('restartBtn').onclick = start;
 
 new ResizeObserver(resize).observe($('pad'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { refreshInk(); draw(); });
 renderParents();
 start();
 
