@@ -1,14 +1,22 @@
 {
   "name": "fisch-zahlen-detektiv",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Lernspiel: Fische zählen und die Ziffer mit richtiger Schreibfolge schreiben",
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 8000",
-    "test": "node --test"
+    "start": "node scripts/serve.js",
+    "test": "node --test",
+    "test:e2e": "playwright test",
+    "lint": "eslint ."
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.11"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "1.63.0",
+    "eslint": "^10.0.0",
+    "globals": "^16.0.0"
   }
 }

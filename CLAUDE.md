@@ -1,67 +1,86 @@
 # Fisch-Zahlen-Detektiv
 
-Lernspiel für einen Erstklässler: Fische im Teich zählen und die Ziffer mit dem
-Finger oder Stift schreiben. Bewertet wird nicht nur die Form, sondern auch die richtige
-Schreibfolge. Zielgerät ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
+Lernspiel für einen Erstklässler: Fische im Teich zählen und die Ziffer mit dem Finger oder Stift
+schreiben. Bewertet wird nicht nur die Form, sondern auch die richtige Schreibfolge. Zielgerät
+ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
 
 ## Leitplanken
 
-- **Kein Build-Schritt, keine Laufzeit-Abhängigkeiten.** Reines HTML, CSS und ES-Module. GitHub
-  Pages liefert den Branch `main` unverändert aus (https://trpl-dev.github.io/fisch-zahlen-detektiv/)
-  – was in `main` liegt, ist live.
-- **Nur relative Pfade** (`css/…`, `js/…`): Die Seite läuft unter einem Unterpfad
-  (`/fisch-zahlen-detektiv/`).
-- **Alles lokal im Browser.** Keine Tracker, keine externen Requests, keine Fonts/CDNs. Die
-  Handschrift eines Kindes verlässt das Gerät nicht.
+- **Abgefragt werden nur 5 und 6** (`DIGITS` in `js/game.js`). Die Erkennung kennt alle Ziffern
+  0–9, aber nur als Gegenbeispiele. Weitere Ziffern erst freischalten, wenn es gewünscht ist.
 - **So wenig Text wie möglich.** Das Kind lernt gerade erst lesen: Symbole statt Wörter auf
   Knöpfen (mit `aria-label`), Hinweise höchstens ein kurzer Satz, keine Erklärtexte. Längere
   Texte nur im eingeklappten Elternbereich.
-- **Sprache:** UI-Texte auf Deutsch, ermutigend. Code, Bezeichner und Code-Kommentare auf Englisch.
-- **Kindgerecht:** Große Touch-Ziele (min. 44 px), keine
-  Zeitlimits, Fehler führen zu einem Hinweis und einem neuen Versuch, nie zu Punktabzug.
+- **Kein Build-Schritt, keine Laufzeit-Abhängigkeiten.** Reines HTML, CSS und ES-Module. GitHub
+  Pages liefert den Branch `main` unverändert aus (https://trpl-dev.github.io/fisch-zahlen-detektiv/)
+  – was in `main` liegt, ist live. `node_modules` gibt es nur für Lint und E2E-Tests.
+- **Nur relative Pfade** (`css/…`, `js/…`): Die Seite läuft unter einem Unterpfad.
+- **Alles lokal im Browser.** Keine Tracker, keine externen Requests, keine Fonts/CDNs. Die
+  Handschrift eines Kindes verlässt das Gerät nicht; Fortschritt liegt nur in `localStorage`.
+- **Sprache:** UI-Texte auf Deutsch, ermutigend. Code, Bezeichner und Kommentare auf Englisch.
+- **Kindgerecht:** große Touch-Ziele (min. 44 px), keine Zeitlimits, Fehler führen zu einem
+  Hinweis und einem neuen Versuch, nie zu Punktabzug. Animationen respektieren
+  `prefers-reduced-motion`.
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `index.html` | Markup, Elternhinweis zur Wertung |
-| `css/style.css` | Gesamtes Styling, inkl. Querformat-Layout für Handys |
-| `js/recognizer.js` | Handschrifterkennung. Rein funktional, **kein DOM** – läuft auch unter Node |
+| `index.html` | Markup, Elternbereich (Stufe, Ton, Fortschritt, Wertung) |
+| `css/style.css` | Gesamtes Styling und alle Animationen |
+| `js/templates.js` | Wie jede Ziffer geschrieben wird (Striche, Varianten). Reine Daten |
+| `js/recognizer.js` | Handschrifterkennung. Rein funktional, **kein DOM** |
+| `js/pond.js` | Anordnung der Fische (Reihen, Würfelbild, Fünferreihe, verstreut). Kein DOM |
+| `js/store.js` | Einstellungen, Fortschritt, Fischalbum (`localStorage` wird hereingereicht) |
 | `js/fish.js` | Fischarten und ihre SVG-Zeichnung |
-| `js/game.js` | Spielablauf, Punkte, Schreibfeld (Canvas + Touch/Pointer), Schreibhilfe |
-| `tests/` | Unit-Tests für den Recognizer (`node:test`) |
-| `ROADMAP.md` | Bekannte Schwächen und Ideen, nach Priorität |
+| `js/guide.js` | Schreibhilfe: gepunktete Ziffer, Pfeile, animierter Stift – erzeugt aus `templates.js` |
+| `js/audio.js` | Töne (Web Audio, ohne Dateien) und Vorlesen (`speechSynthesis`) |
+| `js/game.js` | Spielablauf, Punkte, Schreibfeld (Canvas + Touch/Pointer), Elternbereich |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline-Betrieb und „Zum Home-Bildschirm“ |
+| `tests/` | Unit-Tests (`node:test`), `tests/fixtures/` für aufgenommene Schriftproben |
+| `e2e/` | Playwright-Tests: ganze Partien im Browser, Desktop und Handy |
 
 ## Befehle
 
 ```sh
-npm test     # Unit-Tests (Node >= 20, keine Installation nötig)
-npm start    # lokaler Server auf http://localhost:8000 (ES-Module laufen nicht über file://)
+npm test           # Unit-Tests, ohne Installation (Node >= 20.11)
+npm start          # http://localhost:8000 (ES-Module laufen nicht über file://)
+npm install        # nur für die beiden folgenden nötig
+npm run lint       # ESLint
+npm run test:e2e   # Playwright; in Cloud-Sitzungen `-- --trace off` anhängen
 ```
+
+In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnten Version von
+`@playwright/test` – dort **nicht** `playwright install` ausführen und die Version nicht anheben.
 
 ## So funktioniert die Erkennung
 
-`recognize(strokes)` bekommt Striche in Pixelkoordinaten des Schreibfelds und liefert
+`recognize(strokes, expected)` bekommt Striche in Pixelkoordinaten des Schreibfelds und liefert
 `{kind: 'small' | 'unclear' | 'mirror' | 'digit', digit, proper, error}`.
 
-1. Zu kurze Striche verwerfen, Zeichnung auf die Einheitsbox normalisieren (Seitenverhältnis geht
-   dabei verloren, deshalb vorher die Aspect-Prüfung).
-2. Formvergleich gegen jede Vorlage – normal und gespiegelt – über Punktwolken
-   (unabhängig von Strichfolge und -richtung). Bestes Ergebnis über `maxShapeError` → `unclear`.
-3. `proper`: Strichanzahl, Start-/Endpunkte und punktweiser Vergleich mit der Vorlage
-   entscheiden, ob die gelehrte Schreibfolge eingehalten wurde.
+1. Zu kurze Striche verwerfen, Zeichnung auf die Einheitsbox normalisieren (sehr schmale
+   Zeichnungen bleiben schmal, damit eine 1 ein Strich bleibt).
+2. Formvergleich gegen jede Vorlage – alle Ziffern, alle Varianten, normal und gespiegelt – über
+   Punktwolken (unabhängig von Strichfolge und -richtung). Die beste Vorlage bestimmt die
+   Ziffer. Die abgefragte Ziffer (`expected`) bekommt bei fast gleich guter Passung den Vorzug.
+3. `proper`: Die Striche müssen in Anzahl, Reihenfolge, Richtung, Start- und Endpunkt einer als
+   `taught` markierten Variante folgen.
 
-Alle Schwellwerte stehen in `LIMITS`, die Vorlagen in `RAW_TEMPLATES` (`js/recognizer.js`).
+Schwellwerte stehen in `LIMITS` (`js/recognizer.js`), Vorlagen in `DIGIT_VARIANTS`
+(`js/templates.js`). Die erste Variante einer Ziffer ist die, die die Schreibhilfe zeigt – die
+Schreibhilfe wird daraus erzeugt und kann nicht von der Erkennung abweichen.
 
-**Eine neue Ziffer braucht:** Vorlage in `RAW_TEMPLATES`, Regel in `isProper`, Schreibhilfe in
-`GUIDES` (`js/game.js`, Koordinaten im 360×280-viewBox), Eintrag in `DIGITS`, den Elterntext in
-`index.html` und Tests. Jede neue Vorlage kann bestehende Ziffern verwechselbar machen – Tests
-für alle Ziffern laufen lassen.
+Die Vorlagen sind von Hand konstruiert und nur mit künstlich verformten Varianten geprüft, nicht
+mit echten Kinderschriften. Mit `?record` in der URL sammelt das Spiel Schriftproben; im
+Elternbereich lassen sie sich als JSON speichern und nach `tests/fixtures/` legen (siehe
+`tests/fixtures/README.md`). Vor Änderungen an Schwellwerten solche Proben besorgen.
 
 ## Punkte (muss zum Elterntext in `index.html` passen)
 
 10 = richtige Ziffer und Schreibfolge · 8 = ebenso, aber mit Schreibhilfe · 6 = richtige Form,
 andere Schreibfolge · ab 2 Fehlversuchen max. 6 · ab 3 Fehlversuchen „Überspringen“ möglich.
+Stufe „Nachspuren“ zeigt die Hilfe immer und zieht dafür nichts ab. Runden mit richtiger
+Schreibfolge bringen die Fischarten des Teichs ins Album.
 Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js`.
 
 ## Fallstricke
@@ -70,16 +89,21 @@ Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js
   `preventDefault()`, damit die Seite beim Schreiben nicht scrollt. Die Pointer-Handler sind nur
   für Maus und Stift und ignorieren `pointerType === 'touch'`. Nicht auf reine Pointer Events
   „vereinfachen“, ohne auf einem echten iPad zu testen.
+- **Töne und Sprache** brauchen auf iOS eine Berührung als Auslöser; deshalb gibt es sie nur als
+  Reaktion auf Knöpfe.
+- **Neue Datei unter `js/`:** auch in `FILES` in `sw.js` eintragen (ein Test prüft das), sonst
+  fehlt sie offline. Der Service Worker lädt „Netz zuerst“; ein Cache-Name-Wechsel ist nur nötig,
+  wenn Dateien entfallen.
+- **Teich:** `.pond` ist fest doppelt so breit wie hoch; `js/pond.js` rechnet damit.
 - **Canvas-Größe:** Striche liegen in CSS-Pixeln vor; `resize()` skaliert sie bei Drehung mit.
   Die Schreibhilfe liegt als SVG mit `preserveAspectRatio="none"` unter dem Canvas.
-- **Erkennung ändern:** erst einen Test schreiben, der das gewünschte Verhalten zeigt. Mit `todo`
-  markierte Tests dokumentieren bekannte Schwächen.
+- **Erkennung ändern:** erst einen Test schreiben, der das gewünschte Verhalten zeigt.
 
 ## Änderungen prüfen
 
-1. `npm test`
-2. Im Browser spielen (`npm start`): eine Runde richtig, eine gespiegelt, eine mit falscher
-   Schreibfolge, einmal „Überspringen“, Endbildschirm. Hoch- und Querformat am Handy (390×844).
-   In Claude-Code-Cloud-Sitzungen geht das mit dem vorinstallierten Playwright; Striche lassen
-   sich mit `page.mouse` aus `RAW_TEMPLATES` zeichnen.
-3. Änderungen an Touch-Eingabe zusätzlich auf einem echten iOS-Gerät gegenprüfen lassen.
+1. `npm test`, `npm run lint`, `npm run test:e2e`
+2. Sichtbares zusätzlich im Browser ansehen (`npm start`), am Handy in Hoch- und Querformat
+   (390×844). Striche lassen sich mit `page.mouse` aus den Vorlagen zeichnen, siehe
+   `e2e/game.spec.js`.
+3. Änderungen an Touch-Eingabe, Ton oder Installation zusätzlich auf einem echten iOS-Gerät
+   gegenprüfen lassen – das kann keine automatische Prüfung hier ersetzen.

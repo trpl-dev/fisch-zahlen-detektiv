@@ -1,40 +1,32 @@
-// Game flow, drawing pad input and UI. All DOM access lives here.
+// Game flow, drawing pad input and UI. All DOM access lives here and in guide.js.
 import { dist, recognize } from './recognizer.js';
 import { fishData, fishSVG } from './fish.js';
+import { arrange, fishHeight } from './pond.js';
+import { guideMarkup, playGuide } from './guide.js';
+import { playSound, say } from './audio.js';
+import * as store from './store.js';
 
-const ROUNDS_PER_DIGIT = 5;
-const DIGITS = [5, 6];
+const DIGITS = [5, 6];          // the digits that are asked for
+const ROUNDS = 10;
 const POINTS = { proper: 10, properWithHelp: 8, shapeOnly: 6 };
 const CAP_AFTER_ATTEMPTS = 2;   // from this many failed attempts on, at most POINTS.shapeOnly
 const SKIP_AFTER_ATTEMPTS = 3;
-
-/** Per digit: how to write it, drawn into the 360x280 viewBox of #guide. */
-const GUIDES = {
-  5: {
-    paths: [
-      'M125 30 L120 118 C177 94 234 125 234 180 C234 235 173 267 117 228',
-      'M125 30 H235',
-    ],
-    arrows: '<path d="M114 81 l6 12 7-11 M211 127 l12 4 -4-12 M174 24 l12 6 -12 6"/><text x="98" y="27">1</text><text x="133" y="20">2</text>',
-    start: [125, 30],
-  },
-  6: {
-    paths: [
-      'M224 30 C157 43 112 102 112 175 C112 225 145 252 185 247 C252 240 254 163 212 144 C173 126 134 147 113 175',
-    ],
-    arrows: '<path d="M160 66 l-10 10 13-1 M105 162 l7 13 6-12 M227 164 l9 11 2-14"/><text x="233" y="28">1</text>',
-    start: [224, 30],
-  },
-};
+const INK = '#164b62';
+const STALE_INK = '#b7c8cb';
 
 const $ = id => document.getElementById(id);
 const canvas = $('ink');
 const ctx = canvas.getContext('2d');
+const state = store.load(localStorage);
+const settings = state.settings;
+const recording = new URLSearchParams(location.search).has('record');
+const samples = [];
 
 // Drawing state. Stroke points are CSS pixels relative to the canvas.
 let strokes = [];
 let active = null;      // stroke currently being drawn
 let activeId = null;    // pointer id (number) or 'touch<identifier>' of that stroke
+let stale = false;      // ink of a failed attempt: shown pale, replaced by the next stroke
 let size = { w: 0, h: 0 };
 
 // Game state
@@ -45,6 +37,9 @@ let attempts = 0;       // failed attempts in the current round
 let helpUsed = false;
 let locked = false;     // round solved, pad frozen
 let skippable = false;
+let species = [];       // fish in the current pond
+let caught = new Set(); // species collected in this game
+let stopGuide = () => {};
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -52,6 +47,13 @@ function shuffle(a) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** ROUNDS digits, every digit equally often, never the same order twice in a row. */
+function makeSequence() {
+  const out = [];
+  while (out.length < ROUNDS) out.push(...shuffle([...DIGITS]));
+  return shuffle(out.slice(0, ROUNDS));
 }
 
 // ---------------------------------------------------------------- drawing pad
@@ -74,8 +76,7 @@ function resize() {
 
 function draw() {
   ctx.clearRect(0, 0, size.w, size.h);
-  ctx.strokeStyle = '#164b62';
-  ctx.fillStyle = '#164b62';
+  ctx.strokeStyle = ctx.fillStyle = stale ? STALE_INK : INK;
   ctx.lineWidth = 7;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -103,6 +104,11 @@ function point(e) {
 
 function beginInput(id, p) {
   if (locked || active !== null) return;
+  if (stale) {
+    // a new attempt replaces the failed one
+    strokes = [];
+    stale = false;
+  }
   activeId = id;
   active = [point(p)];
   strokes.push(active);
@@ -130,6 +136,7 @@ function clear() {
   strokes = [];
   active = null;
   activeId = null;
+  stale = false;
   draw();
 }
 
@@ -159,7 +166,7 @@ canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' || e.button > 0 || locked || active !== null) return;
   e.preventDefault();
   beginInput(e.pointerId, e);
-  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
 }, { passive: false });
 canvas.addEventListener('pointermove', e => {
   if (activeId !== e.pointerId) return;
@@ -173,20 +180,60 @@ canvas.addEventListener('lostpointercapture', e => finishInput(e.pointerId));
 
 // ------------------------------------------------------------------------- UI
 
-function message(text, style = '') {
+/** Show a hint; `spoken` is read aloud (defaults to the text without points). */
+function message(text, style = '', spoken = text) {
   $('message').textContent = text;
   $('message').className = 'message ' + style;
+  if (settings.speech && spoken) say(spoken);
 }
 
-function showGuide(digit) {
-  const g = GUIDES[digit];
-  $('guideDigit').innerHTML =
-    g.paths.map(p => `<path d="${p}" fill="none" stroke="#8ba9a5" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 13"/>`).join('')
-    + `<g stroke="#087d70" stroke-width="2.5" fill="#087d70" font-size="17" font-weight="bold">${g.arrows}<circle cx="${g.start[0]}" cy="${g.start[1]}" r="5"/></g>`;
+const sound = name => { if (settings.sound) playSound(name); };
+
+function showGuide(digit, animate = true) {
+  stopGuide();
+  $('guideDigit').innerHTML = guideMarkup(digit);
+  stopGuide = animate ? playGuide($('guideDigit'), digit) : () => {};
+}
+
+function hideGuide() {
+  stopGuide();
+  $('guideDigit').innerHTML = '';
 }
 
 function setProgress(doneRounds) {
   $('progress').style.width = `${doneRounds * 100 / sequence.length}%`;
+}
+
+/** Replay a CSS animation that is tied to a class. */
+function animate(element, className) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
+}
+
+const PLANTS = '<svg class="plants" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">'
+  + '<path class="weed" d="M8 100 C2 80 14 68 7 48 C16 66 12 82 14 100Z"/>'
+  + '<path class="weed slow" d="M20 100 C16 86 25 78 21 64 C28 78 24 88 26 100Z"/>'
+  + '<path class="weed" d="M186 100 C181 82 192 70 187 54 C195 70 190 84 193 100Z"/>'
+  + '<path class="weed slow" d="M172 100 C169 90 176 84 173 74 C179 84 176 92 178 100Z"/>'
+  + '</svg>';
+const BUBBLES = [12, 31, 58, 77, 90]
+  .map((left, i) => `<i class="bubble" style="left:${left}%;animation-delay:${-i * 2.3}s;animation-duration:${9 + i * 1.7}s"></i>`)
+  .join('');
+
+function fillPond(count) {
+  // one or two species per round
+  const pool = shuffle([...fishData]).slice(0, Math.random() < .5 ? 1 : 2);
+  species = pool.map(f => f[0]);
+  const fish = shuffle(Array.from({ length: count }, (_, i) => pool[i % pool.length]));
+  const { width, positions } = arrange(count);
+  const pond = $('pond');
+  pond.classList.remove('happy');
+  pond.innerHTML = PLANTS + BUBBLES + positions.map((p, i) =>
+    `<div class="swimmer" style="left:${p.x * 100}%;top:${p.y * 100}%;width:${width * 100}%;height:${fishHeight(width) * 100}%">`
+    + `<div class="bob" style="animation-delay:${-Math.random() * 4}s;animation-duration:${3 + Math.random() * 2}s">`
+    + fishSVG(fish[i], Math.random() < .4)
+    + '</div></div>').join('');
 }
 
 // ------------------------------------------------------------------ game flow
@@ -194,7 +241,8 @@ function setProgress(doneRounds) {
 function start() {
   round = 0;
   score = 0;
-  sequence = shuffle(DIGITS.flatMap(d => Array(ROUNDS_PER_DIGIT).fill(d)));
+  caught = new Set();
+  sequence = makeSequence();
   $('score').textContent = 0;
   $('finish').classList.add('hidden');
   $('play').classList.remove('hidden');
@@ -207,7 +255,7 @@ function newRound() {
   locked = false;
   skippable = false;
   clear();
-  $('guideDigit').innerHTML = '';
+  hideGuide();
   $('guideBtn').disabled = false;
   $('clearBtn').disabled = false;
   $('checkBtn').classList.remove('hidden');
@@ -216,54 +264,69 @@ function newRound() {
   $('round').textContent = `${round + 1} / ${sequence.length}`;
   $('round').setAttribute('aria-label', `Runde ${round + 1} von ${sequence.length}`);
   setProgress(round);
-
-  // one or two species per round
-  const digit = sequence[round];
-  const pool = shuffle([...fishData]).slice(0, Math.random() < .5 ? 1 : 2);
-  const fish = Array.from({ length: digit }, (_, i) => pool[i % pool.length]);
-  $('pond').innerHTML = shuffle(fish).map(f => fishSVG(f, Math.random() < .4)).join('');
-
-  message('');
+  fillPond(sequence[round]);
+  $('message').textContent = '';
+  $('message').className = 'message';
+  if (settings.level === 'trace') showGuide(sequence[round]);
   requestAnimationFrame(resize);
 }
 
-function check() {
-  if (locked || active !== null) return;
-  const r = recognize(strokes);
-  const digit = sequence[round];
+function outcomeOf(result, digit) {
+  if (result.kind === 'digit' && result.digit === digit) return result.proper ? 'proper' : 'shape';
+  if (result.kind === 'mirror') return 'mirror';
+  return result.kind === 'digit' ? 'wrong' : 'unclear';
+}
 
-  if (r.kind === 'small') {
+function check() {
+  if (locked || active !== null || stale) return;
+  const digit = sequence[round];
+  const result = recognize(strokes, digit);
+
+  if (result.kind === 'small') {
     message('Schreibe größer!', 'hint');
     return;
   }
 
-  if (r.kind === 'digit' && r.digit === digit) {
-    let points = r.proper ? (helpUsed ? POINTS.properWithHelp : POINTS.proper) : POINTS.shapeOnly;
+  const outcome = outcomeOf(result, digit);
+  store.recordAttempt(state, digit, outcome);
+  if (recording) {
+    samples.push({ expected: digit, outcome, pad: [Math.round(size.w), Math.round(size.h)], strokes: strokes.map(s => s.map(p => p.map(v => Math.round(v * 10) / 10))) });
+    $('recordCount').textContent = samples.length;
+  }
+
+  if (outcome === 'proper' || outcome === 'shape') {
+    let points = outcome === 'proper' ? (helpUsed ? POINTS.properWithHelp : POINTS.proper) : POINTS.shapeOnly;
     if (attempts >= CAP_AFTER_ATTEMPTS) points = Math.min(points, POINTS.shapeOnly);
     score += points;
     $('score').textContent = score;
+    animate($('scoreBox'), 'pulse');
     locked = true;
     $('guideBtn').disabled = true;
     $('clearBtn').disabled = true;
     $('checkBtn').classList.add('hidden');
     $('nextBtn').classList.remove('hidden');
     setProgress(round + 1);
-    if (r.proper) {
-      message(`Super! +${points}`, 'good');
+    animate($('pond'), 'happy');
+    if (outcome === 'proper') {
+      // well written: the fish of this pond go into the album
+      store.collect(state, species).forEach(name => caught.add(name));
+      sound('great');
+      message(`Super! +${points}`, 'good', 'Super!');
     } else {
       showGuide(digit);
-      message(`Richtig! +${points} – Schau auf die Pfeile.`, 'hint');
+      sound('good');
+      message(`Richtig! +${points} – Schau auf die Pfeile.`, 'hint', 'Richtig! Schau auf die Pfeile.');
     }
+    store.save(localStorage, state);
     return;
   }
 
   attempts++;
-  const text = r.kind === 'mirror'
-    ? 'Spiegelverkehrt! Schau auf die Pfeile.'
-    : r.kind === 'digit'
-      ? 'Zähle noch einmal!'
-      : 'Noch einmal – groß und langsam.';
-  if (r.kind === 'mirror') {
+  stale = true;
+  draw();
+  animate($('pad'), 'shake');
+  sound('nope');
+  if (outcome === 'mirror') {
     showGuide(digit);
     helpUsed = true;
   }
@@ -272,7 +335,12 @@ function check() {
     $('nextBtn').classList.remove('hidden');
     $('nextBtn').setAttribute('aria-label', 'Überspringen');
   }
-  message(text, 'hint');
+  message({
+    mirror: 'Spiegelverkehrt! Schau auf die Pfeile.',
+    wrong: 'Zähle noch einmal!',
+    unclear: 'Noch einmal – groß und langsam.',
+  }[outcome], 'hint');
+  store.save(localStorage, state);
 }
 
 function next() {
@@ -286,32 +354,101 @@ function next() {
 
 function finish() {
   const max = sequence.length * POINTS.proper;
+  const stars = score >= .9 * max ? 3 : score >= .65 * max ? 2 : 1;
+  const isBest = store.recordGame(state, score);
+  store.save(localStorage, state);
+  hideGuide();
+  window.speechSynthesis?.cancel();
   $('play').classList.add('hidden');
   $('finish').classList.remove('hidden');
   $('round').textContent = `${sequence.length} / ${sequence.length}`;
   setProgress(sequence.length);
-  const stars = score >= .9 * max ? 3 : score >= .65 * max ? 2 : 1;
   $('finalScore').textContent = '⭐'.repeat(stars);
   $('finalScore').setAttribute('aria-label', `${stars} von 3 Sternen`);
-  $('finalText').textContent = `${score} / ${max}`;
+  $('finalText').textContent = `${score} / ${max}${isBest && state.games > 1 ? ' 🏆' : ''}`;
+  $('album').innerHTML = fishData.map(f => {
+    const cls = caught.has(f[0]) ? 'new' : state.album[f[0]] ? '' : 'missing';
+    const label = state.album[f[0]] ? f[0] : 'Noch nicht gefangen';
+    return `<div class="${cls}" title="${label}">${fishSVG(f, false)}</div>`;
+  }).join('');
+  sound('fanfare');
+  renderParents();
 }
 
+// --------------------------------------------------------------- parents' area
+
+const OUTCOME_COLUMNS = ['proper', 'shape', 'mirror', 'wrong', 'unclear'];
+
+function renderParents() {
+  for (const input of document.querySelectorAll('input[name=level]')) input.checked = input.value === settings.level;
+  $('optSound').checked = settings.sound;
+  $('optSpeech').checked = settings.speech;
+  $('statsBody').innerHTML = DIGITS.map(d => {
+    const row = state.digits[d] ?? {};
+    return `<tr><th scope="row">${d}</th>${OUTCOME_COLUMNS.map(o => `<td>${row[o] ?? 0}</td>`).join('')}</tr>`;
+  }).join('');
+  $('statsSummary').textContent = `Spiele: ${state.games} · Bestwert: ${state.best}`;
+  document.body.classList.toggle('pro', settings.level === 'pro');
+}
+
+for (const input of document.querySelectorAll('input[name=level]')) {
+  input.onchange = () => {
+    settings.level = input.value;
+    store.save(localStorage, state);
+    renderParents();
+    start();
+  };
+}
+$('optSound').onchange = e => { settings.sound = e.target.checked; store.save(localStorage, state); };
+$('optSpeech').onchange = e => {
+  settings.speech = e.target.checked;
+  if (!settings.speech) window.speechSynthesis?.cancel();
+  store.save(localStorage, state);
+};
+$('resetBtn').onclick = () => {
+  if (!confirm('Fortschritt und Fischalbum löschen?')) return;
+  store.resetProgress(state);
+  store.save(localStorage, state);
+  renderParents();
+};
+$('parents').addEventListener('toggle', renderParents);
+
+if (recording) {
+  $('recordBox').classList.remove('hidden');
+  $('exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(samples)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `schrift-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+}
+
+// --------------------------------------------------------------------- buttons
+
 $('clearBtn').onclick = () => {
-  if (!locked) {
-    clear();
-    message('');
-  }
+  if (locked) return;
+  clear();
+  sound('pop');
+  $('message').textContent = '';
+  $('message').className = 'message';
 };
 $('checkBtn').onclick = check;
 $('nextBtn').onclick = next;
 $('guideBtn').onclick = () => {
-  if (!locked) {
-    helpUsed = true;
-    showGuide(sequence[round]);
-    message('Folge den Pfeilen.');
-  }
+  if (locked) return;
+  if (settings.level !== 'trace') helpUsed = true;
+  showGuide(sequence[round]);
+  message('Folge den Pfeilen.');
 };
 $('restartBtn').onclick = start;
 
 new ResizeObserver(resize).observe($('pad'));
+renderParents();
 start();
+
+// Offline use and "add to home screen"
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

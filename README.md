@@ -1,30 +1,36 @@
 # 🐟 Fisch-Zahlen-Detektiv
 
-Ein kleines Lernspiel für Kinder: Fische im Teich zählen und die passende Ziffer mit dem Finger
-oder Stift schreiben. Das Spiel erkennt die Ziffer, bemerkt spiegelverkehrte Zahlen und achtet
-auf die richtige Schreibfolge. Aktuell werden die Ziffern **5** und **6** geübt.
+Ein kleines Lernspiel für Erstklässler: Fische im Teich zählen und die passende Ziffer mit dem
+Finger oder Stift schreiben. Das Spiel erkennt die Ziffer, bemerkt spiegelverkehrte Zahlen und
+achtet auf die richtige Schreibfolge. Geübt werden die Ziffern **5** und **6**.
 
-- läuft komplett im Browser, ohne Installation, ohne Konto, ohne Datenübertragung
-- für iPad/iPhone (Safari) und Desktop-Browser
-- 10 Runden, bis zu 100 Punkte, Schreibhilfe mit Startpunkt und Pfeilen
+**Spielen:** <https://trpl-dev.github.io/fisch-zahlen-detektiv/>
 
-## Lokal starten
+- läuft komplett im Browser – ohne Installation, ohne Konto, ohne Datenübertragung
+- für iPad/iPhone (Safari) und Desktop-Browser; funktioniert offline und lässt sich zum
+  Home-Bildschirm hinzufügen
+- fast ohne Text: Symbole, Töne, vorgelesene Hinweise, animierte Schreibhilfe
+- Elternbereich mit drei Stufen (Nachspuren, Schreiben, Profi) und Fortschritt pro Ziffer
+- Fischalbum mit zehn heimischen Arten als Belohnung für sauber geschriebene Zahlen
+
+## Entwickeln
 
 ```sh
-npm start        # http://localhost:8000
-npm test         # Tests der Handschrifterkennung
+npm start          # http://localhost:8000
+npm test           # Unit-Tests (keine Installation nötig)
+npm install        # für Lint und Browser-Tests
+npm run lint
+npm run test:e2e
 ```
 
-Es gibt keine Abhängigkeiten; `npm start` startet nur einen statischen Server
-(`python3 -m http.server`). Direktes Öffnen der `index.html` per Doppelklick funktioniert nicht,
-weil Browser ES-Module nicht über `file://` laden.
+Das Spiel selbst hat keine Abhängigkeiten und keinen Build-Schritt. Direktes Öffnen der
+`index.html` per Doppelklick funktioniert nicht, weil Browser ES-Module nicht über `file://` laden.
 
 ## Veröffentlichen
 
-GitHub Pages liefert den Branch `main` direkt aus, ohne Build-Schritt:
-<https://trpl-dev.github.io/fisch-zahlen-detektiv/>
+GitHub Pages liefert den Branch `main` direkt aus. Was dort liegt, ist live.
 
 ## Weiterentwickeln
 
 - [`CLAUDE.md`](CLAUDE.md) – Aufbau, Regeln und Fallstricke (wird von Claude Code automatisch gelesen)
-- [`ROADMAP.md`](ROADMAP.md) – bekannte Schwächen und Ideen
+- [`ROADMAP.md`](ROADMAP.md) – offene Punkte und Ideen

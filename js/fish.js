@@ -8,6 +8,10 @@ export const fishData = [
   ['Rotfeder', '#a3acaa', '#e5e9d8', 'rudd'],
   ['Zander', '#8c9d8f', '#dce2c9', 'zander'],
   ['Karpfen', '#9c804e', '#e1c68b', 'carp'],
+  ['Schleie', '#6f7d46', '#cdc47f', 'tench'],
+  ['Wels', '#5f6753', '#cfd0b4', 'catfish'],
+  ['Brasse', '#a79a72', '#e9e2c4', 'bream'],
+  ['Regenbogenforelle', '#8f9c8a', '#ecebdc', 'rainbow'],
 ];
 
 const OUTLINE = '#344e46';
@@ -21,12 +25,16 @@ function markings(type, top) {
       marks += `<path d="M${x} ${top + 5} l-5 24 6 10 5-30z" fill="#344c39" opacity=".8"/>`;
     }
   }
-  if (type === 'trout') {
+  if (type === 'rainbow') {
+    // pink band along the side
+    marks += `<path d="M30 ${top + 20} Q70 ${top + 14} 118 ${top + 21} L118 ${top + 27} Q70 ${top + 21} 30 ${top + 27}Z" fill="#d9778f" opacity=".75"/>`;
+  }
+  if (type === 'trout' || type === 'rainbow') {
     // red and dark dots
     for (let i = 0; i < 15; i++) {
       const x = 38 + (i * 17) % 75;
       const y = 27 + (i * 11) % 25;
-      marks += `<circle cx="${x}" cy="${y}" r="2.4" fill="${i % 3 === 0 ? '#b84033' : '#49463a'}"/>`;
+      marks += `<circle cx="${x}" cy="${y}" r="2.4" fill="${type === 'trout' && i % 3 === 0 ? '#b84033' : '#49463a'}"/>`;
     }
   }
   if (type === 'pike') {
@@ -35,7 +43,13 @@ function markings(type, top) {
       marks += `<ellipse cx="${43 + (i * 19) % 72}" cy="${34 + (i * 7) % 15}" rx="4" ry="2" fill="#e6dfaa"/>`;
     }
   }
-  if (type === 'carp' || type === 'rudd') {
+  if (type === 'catfish') {
+    // dark mottling
+    for (let i = 0; i < 10; i++) {
+      marks += `<ellipse cx="${40 + (i * 23) % 76}" cy="${33 + (i * 5) % 14}" rx="5" ry="2.5" fill="#3f4638" opacity=".55"/>`;
+    }
+  }
+  if (type === 'carp' || type === 'rudd' || type === 'bream') {
     // scales
     for (let x = 45; x < 113; x += 12) {
       for (let y = 27; y < 58; y += 10) {
@@ -49,8 +63,8 @@ function markings(type, top) {
 /** SVG markup for one fish; flip makes it look to the right. */
 export function fishSVG(fish, flip) {
   const [name, body, belly, type] = fish;
-  const slim = type === 'pike';
-  const deep = type === 'carp' || type === 'rudd';
+  const slim = type === 'pike' || type === 'catfish';
+  const deep = type === 'carp' || type === 'rudd' || type === 'bream';
   const spiny = type === 'perch' || type === 'zander';
   const top = slim ? 29 : deep ? 12 : 19;
   const bot = slim ? 53 : deep ? 69 : 62;
@@ -59,7 +73,9 @@ export function fishSVG(fish, flip) {
   const dorsal = spiny ? 'L53 5 L58 12 L63 2 L68 12 L73 5 L82 17 L94 13 L105 26' : 'Q76 0 100 25';
   const barbels = type === 'carp'
     ? '<path d="M16 45 q-7 10 -12 7 M19 46 q-4 12 -9 11" stroke="#63503a" stroke-width="1.5" fill="none"/>'
-    : '';
+    : type === 'catfish'
+      ? '<path d="M6 40 q-6 -14 4 -22 M7 44 q-2 16 10 24 M10 45 q4 12 14 15" stroke="#3f4638" stroke-width="1.5" fill="none"/>'
+      : '';
 
   return `<svg class="fish ${flip ? 'flip' : ''}" viewBox="0 0 155 82" role="img" aria-label="${name}">`
     // tail fin

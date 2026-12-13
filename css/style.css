@@ -32,7 +32,7 @@ button {
 }
 button.primary { background: #087d70; color: white; }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #0c5162; outline-offset: 3px; }
 
 /* Header: score, round, progress */
 .score {
@@ -59,24 +59,47 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
   box-shadow: 0 4px 12px #1644500a;
 }
 
-/* Pond with the fish to count */
+/* Pond with the fish to count. Twice as wide as high; pond.js relies on that. */
 .pond {
   position: relative;
+  aspect-ratio: 2 / 1;
   background: linear-gradient(#c9edf2, #8ed0d2);
   border-radius: 16px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 10px;
   overflow: hidden;
 }
+.swimmer { position: absolute; transform: translate(-50%, -50%); }
+.bob { height: 100%; animation: bob 4s ease-in-out infinite alternate; }
 .fish {
   width: 100%;
-  height: clamp(45px, 11vw, 78px);
+  height: 100%;
   display: block;
   filter: drop-shadow(0 3px 1px #16445020);
 }
 .fish.flip { transform: scaleX(-1); }
+.pond.happy .bob { animation: jump .45s ease-in-out 2; }
+
+.plants { position: absolute; inset: 0; width: 100%; height: 100%; }
+.weed { fill: #5fae9a; opacity: .55; transform-box: fill-box; transform-origin: bottom; animation: sway 5s ease-in-out infinite alternate; }
+.weed.slow { animation-duration: 7s; fill: #4c9c8c; }
+.bubble {
+  position: absolute;
+  bottom: -8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffffb0;
+  animation: rise 10s linear infinite;
+}
+
+@keyframes bob { from { transform: translate(-2%, -5%); } to { transform: translate(2%, 5%); } }
+@keyframes jump { 50% { transform: translateY(-18%) rotate(-6deg); } }
+@keyframes sway { from { transform: skewX(-7deg); } to { transform: skewX(7deg); } }
+@keyframes rise { to { transform: translate(6px, -260px); opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes pulse { 50% { transform: scale(1.18); } }
+
+.pad.shake { animation: shake .25s 2; }
+.score.pulse { animation: pulse .4s; }
 
 /* Writing pad */
 .drawtitle { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -87,7 +110,7 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
   margin: 8px auto;
   width: min(100%, 360px);
   height: clamp(200px, 35vh, 300px);
-  border: 2px solid #a7c7c7;
+  border: 2px solid #6b9797;
   border-radius: 17px;
   background: #fcfdfc;
   overflow: hidden;
@@ -95,6 +118,9 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
 .pad canvas, .pad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pad canvas { cursor: crosshair; }
 .pad svg { pointer-events: none; }
+.pad .trail { fill: none; stroke: #ecae42; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.pad .pen { fill: #ecae42; stroke: #fff; stroke-width: 3; }
+body.pro .pad .lines, body.pro #guideBtn { display: none; }
 
 /* Keep iOS Safari from scrolling, selecting or showing callouts while writing. */
 .pad, .pad canvas {
@@ -124,16 +150,38 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
 .finish { text-align: center; padding: 30px 12px; }
 .finish .big { font-size: 50px; font-weight: 800; }
 
-.help { font-size: 13px; color: #42636a; margin-top: 12px; }
-details summary { cursor: pointer; font-weight: 700; }
+/* Fish album on the end screen */
+.album { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin: 14px auto; }
+.album > div { background: #e3f4f5; border-radius: 12px; padding: 5px; aspect-ratio: 155 / 82; }
+.album .missing .fish { filter: brightness(0); opacity: .13; }
+.album .new { outline: 3px solid #ecae42; }
+
+/* Parents' area */
+.help { font-size: 14px; color: #3c5a61; margin-top: 12px; }
+details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.help fieldset { border: 1px solid #cce3df; border-radius: 12px; margin: 10px 0; padding: 8px 12px; background: #fff; min-width: 0; }
+.help legend { font-weight: 700; padding: 0 5px; }
+.help label { display: block; padding: 7px 0; }
+.help input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; accent-color: #087d70; }
+.help table { border-collapse: collapse; width: 100%; font-size: 12px; table-layout: fixed; }
+.help th, .help td { padding: 4px 2px; overflow-wrap: anywhere; hyphens: auto; text-align: center; border-bottom: 1px solid #e0edeb; font-weight: 600; }
+.help thead th { font-weight: 600; vertical-align: bottom; }
+.help button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
 
 .hidden { display: none !important; }
 
 /* Phones in landscape: pond and pad side by side */
 @media (orientation: landscape) and (max-height: 550px) {
-  main { max-width: 1000px; }
+  main { max-width: 1000px; padding-top: 6px; }
+  h1 { font-size: 20px; }
+  .round { margin: 0; }
+  .message { min-height: 0; }
   .play { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .pad { height: 220px; }
+  .pad { height: 180px; }
   .panel { margin-top: 8px; }
-  .fish { height: 66px; }
+  }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .bubble { display: none; }
 }
