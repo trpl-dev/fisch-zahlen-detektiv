@@ -1,0 +1,138 @@
+* { box-sizing: border-box; }
+
+html { overscroll-behavior: none; }
+
+body {
+  margin: 0;
+  background: #e8f5f3;
+  color: #123e49;
+  font: 16px/1.35 system-ui, sans-serif;
+  overscroll-behavior: none;
+}
+
+main { max-width: 760px; margin: auto; padding: 12px 14px 28px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+h1 { font-size: clamp(20px, 4.7vw, 32px); margin: 0; }
+h2 { font-size: 20px; margin: 0 0 5px; }
+p { margin: 5px 0; }
+
+/* Buttons */
+button {
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+  border-radius: 13px;
+  padding: 12px 15px;
+  cursor: pointer;
+  background: #dceae8;
+  color: #164450;
+  min-height: 44px;
+}
+button.primary { background: #087d70; color: white; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
+
+/* Header: score, round, progress */
+.score {
+  background: #fff;
+  border-radius: 14px;
+  padding: 8px 13px;
+  text-align: center;
+  white-space: nowrap;
+  font-weight: 800;
+}
+.score small { display: block; font-size: 12px; font-weight: 600; }
+
+.round { font-size: 13px; color: #47636a; font-weight: 700; margin: 4px 0; }
+
+.progress { height: 7px; border-radius: 9px; background: #cbe1df; overflow: hidden; }
+.progress i { display: block; height: 100%; background: #087d70; transition: width .25s; }
+
+.panel {
+  background: #fff;
+  border: 1px solid #cce3df;
+  border-radius: 20px;
+  padding: 13px;
+  margin-top: 12px;
+  box-shadow: 0 4px 12px #1644500a;
+}
+
+/* Pond with the fish to count */
+.pond {
+  position: relative;
+  background: linear-gradient(#c9edf2, #8ed0d2);
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 10px;
+  overflow: hidden;
+}
+.fish {
+  width: 100%;
+  height: clamp(45px, 11vw, 78px);
+  display: block;
+  filter: drop-shadow(0 3px 1px #16445020);
+}
+.fish.flip { transform: scaleX(-1); }
+.species { font-size: 13px; color: #47636a; margin: 5px 0 0; }
+
+/* Writing pad */
+.drawtitle { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.drawtitle button { padding: 7px 12px; min-height: 38px; font-size: 14px; }
+
+.pad {
+  position: relative;
+  margin: 8px auto;
+  width: min(100%, 360px);
+  height: clamp(200px, 35vh, 300px);
+  border: 2px solid #a7c7c7;
+  border-radius: 17px;
+  background: #fcfdfc;
+  overflow: hidden;
+}
+.pad canvas, .pad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pad canvas { cursor: crosshair; }
+.pad svg { pointer-events: none; }
+
+/* Keep iOS Safari from scrolling, selecting or showing callouts while writing. */
+.pad, .pad canvas {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none !important;
+}
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions button { flex: 1; }
+
+.message {
+  min-height: 50px;
+  margin: 9px 0 0;
+  padding: 9px 12px;
+  background: #edf5f4;
+  border-radius: 12px;
+  font-weight: 650;
+}
+.message.good { background: #d9f3dd; color: #185b38; }
+.message.hint { background: #fff0d0; color: #754c0b; }
+
+/* End screen */
+.finish { text-align: center; padding: 30px 12px; }
+.finish .big { font-size: 50px; font-weight: 800; }
+
+.help { font-size: 13px; color: #42636a; margin-top: 12px; }
+details summary { cursor: pointer; font-weight: 700; }
+
+.hidden { display: none !important; }
+
+/* Phones in landscape: pond and pad side by side */
+@media (orientation: landscape) and (max-height: 550px) {
+  main { max-width: 1000px; }
+  .play { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pad { height: 220px; }
+  .panel { margin-top: 8px; }
+  .fish { height: 66px; }
+}

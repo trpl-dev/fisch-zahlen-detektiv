@@ -1,44 +1,65 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c5162"><title>Fisch-Zahlen-Detektiv</title><style>
-*{box-sizing:border-box}body{margin:0;background:#e8f5f3;color:#123e49;font:16px/1.35 system-ui,sans-serif;overscroll-behavior:none}main{max-width:760px;margin:auto;padding:12px 14px 28px}header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:clamp(20px,4.7vw,32px);margin:0}h2{font-size:20px;margin:0 0 5px}p{margin:5px 0}button{font:inherit;font-weight:700;border:0;border-radius:13px;padding:12px 15px;cursor:pointer;background:#dceae8;color:#164450;min-height:44px}button.primary{background:#087d70;color:white}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid #ecae42;outline-offset:3px}.score{background:#fff;border-radius:14px;padding:8px 13px;text-align:center;white-space:nowrap;font-weight:800}.score small{display:block;font-size:12px;font-weight:600}.panel{background:#fff;border:1px solid #cce3df;border-radius:20px;padding:13px;margin-top:12px;box-shadow:0 4px 12px #1644500a}.pond{position:relative;background:linear-gradient(#c9edf2,#8ed0d2);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:10px;overflow:hidden}.fish{width:100%;height:clamp(45px,11vw,78px);display:block;filter:drop-shadow(0 3px 1px #16445020)}.fish.flip{transform:scaleX(-1)}.species{font-size:13px;color:#47636a;margin:5px 0 0}.drawtitle{display:flex;justify-content:space-between;align-items:center;gap:6px}.drawtitle button{padding:7px 12px;min-height:38px;font-size:14px}.pad{position:relative;margin:8px auto;width:min(100%,360px);height:clamp(200px,35vh,300px);border:2px solid #a7c7c7;border-radius:17px;background:#fcfdfc;overflow:hidden;touch-action:none}.pad canvas,.pad svg{position:absolute;inset:0;width:100%;height:100%}.pad canvas{touch-action:none;cursor:crosshair}.pad svg{pointer-events:none}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}.message{min-height:50px;margin:9px 0 0;padding:9px 12px;background:#edf5f4;border-radius:12px;font-weight:650}.message.good{background:#d9f3dd;color:#185b38}.message.hint{background:#fff0d0;color:#754c0b}.round{font-size:13px;color:#47636a;font-weight:700;margin:4px 0}.progress{height:7px;border-radius:9px;background:#cbe1df;overflow:hidden}.progress i{display:block;height:100%;background:#087d70;transition:width .25s}.hidden{display:none!important}.finish{text-align:center;padding:30px 12px}.finish .big{font-size:50px;font-weight:800}.help{font-size:13px;color:#42636a;margin-top:12px}details summary{cursor:pointer;font-weight:700} @media(orientation:landscape) and (max-height:550px){main{max-width:1000px}.play{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pad{height:220px}.panel{margin-top:8px}.fish{height:66px}} 
-html{overscroll-behavior:none} .pad,.pad canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none!important} body.drawing{overflow:hidden;overscroll-behavior:none} </style></head><body><main><header><div><h1>🐟 Fisch-Zahlen-Detektiv</h1><p class="round" id="round">Runde 1 von 10</p></div><div class="score"><span id="score">0</span><small>Punkte</small></div></header><div class="progress"><i id="progress" style="width:0%"></i></div><div id="play" class="play"><section class="panel"><h2>Wie viele Fische siehst du?</h2><p>Zähle alle Fische im Wasser.</p><div id="pond" class="pond" role="img" aria-label="Fische zum Zählen"></div><p id="species" class="species"></p></section><section class="panel"><div class="drawtitle"><h2>Schreibe die Zahl!</h2><button id="guideBtn">Schreibhilfe</button></div><div class="pad" id="pad"><svg id="guide" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25 H360 M0 140 H360 M0 255 H360" stroke="#d8e6e5" stroke-dasharray="6 7" fill="none"/><g id="guideDigit"></g></svg><canvas id="ink" aria-label="Schreibfeld für die Ziffer"></canvas></div><div class="actions"><button id="clearBtn">↶ Löschen</button><button class="primary" id="checkBtn">Prüfen</button><button class="primary hidden" id="nextBtn">Weiter →</button></div><div id="message" class="message" role="status" aria-live="polite">Schreibe mit dem Finger oder einem Stift.</div></section></div><section id="finish" class="panel finish hidden"><h2>Geschafft, Fisch-Detektiv!</h2><div class="big" id="finalScore"></div><p id="finalText"></p><button class="primary" id="restartBtn">Noch einmal spielen</button></section><details class="help"><summary>Für Eltern: So wird gewertet</summary><p>10 Punkte: passende Ziffer und richtige Schreibfolge. 6 Punkte: richtige Ziffer, aber andere Strichfolge oder Schreibrichtung. 8 Punkte bei richtiger Schreibfolge nach Nutzung der Schreibhilfe. Spiegelverkehrte, unklare oder falsche Ziffern erhalten zunächst keine Punkte; ein neuer Versuch ist möglich. Nach zwei Fehlversuchen sind maximal 6 Punkte möglich. Nach drei Fehlversuchen kann die Runde übersprungen werden.</p><p>5: Abstrich und Bauch in einem Zug, absetzen, oben von links nach rechts. 6: oben rechts starten, nach links unten schwingen und den Bauch nach rechts schließen. Die Erkennung erfolgt lokal anhand von Form- und Strichmustern und kann sich bei ungewöhnlichen Handschriften irren.</p></details></main><script>
-'use strict';
-// Handwriting engine: normalized arc-length samples, symmetric shape distance, ordered stroke comparison.
-const raw={5:[[[.12,0],[.10,.15],[.08,.40],[.30,.36],[.57,.37],[.79,.49],[.89,.65],[.86,.81],[.71,.94],[.49,1],[.24,.97],[.08,.88]],[[.12,0],[.40,0],[.66,0],[.87,0]]],6:[[[.76,0],[.52,.07],[.30,.23],[.15,.42],[.08,.61],[.11,.80],[.24,.94],[.45,1],[.68,.96],[.85,.82],[.87,.65],[.77,.51],[.59,.43],[.37,.44],[.18,.55],[.09,.65]]]};
-const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-function resample(s,n){if(!s.length)return [];let len=[0];for(let i=1;i<s.length;i++)len.push(len[i-1]+dist(s[i],s[i-1]));let total=len.at(-1);if(total<1e-8)return Array.from({length:n},()=>s[0]);let out=[],j=1;for(let i=0;i<n;i++){let t=total*i/(n-1);while(j<len.length-1&&len[j]<t)j++;let f=(t-len[j-1])/(len[j]-len[j-1]||1);out.push([s[j-1][0]+f*(s[j][0]-s[j-1][0]),s[j-1][1]+f*(s[j][1]-s[j-1][1])]);}return out;}
-function normalize(strokes){let pts=strokes.flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0;return {s:strokes.map(s=>s.map(p=>[(p[0]-x0)/(w||1),(p[1]-y0)/(h||1)])),w,h};}
-function cloud(s){return s.flatMap(t=>resample(t,Math.max(8,Math.min(70,Math.round(t.slice(1).reduce((a,p,i)=>a+dist(p,t[i]),0)*30)))));}
-function nearest(a,b){return a.reduce((sum,p)=>sum+Math.min(...b.map(q=>dist(p,q))),0)/a.length;}
-function shape(a,b){let x=cloud(a),y=cloud(b);return (nearest(x,y)+nearest(y,x))/2;}
-const templates=[];for(const digit of [5,6]){let base=normalize(raw[digit]).s;for(const mirror of [false,true]){let s=base.map(t=>t.map(p=>[mirror?1-p[0]:p[0],p[1]]));templates.push({digit,mirror,s});}}
-function ordered(a,b){let x=resample(a,32),y=resample(b,32);return x.reduce((sum,p,i)=>sum+dist(p,y[i]),0)/32;}
-function recognize(strokes){let clean=strokes.filter(s=>s.length>1&&s.slice(1).reduce((a,p,i)=>a+dist(p,s[i]),0)>9);if(!clean.length)return {kind:'small'};let {s,w,h}=normalize(clean);if(w<18||h<35||w/h<.17||w/h>1.8)return {kind:'small'};let ranked=templates.map(t=>({...t,error:shape(s,t.s)})).sort((a,b)=>a.error-b.error);let best=ranked[0];if(best.error>.105)return {kind:'unclear'};let opposite=ranked.find(t=>t.digit===best.digit&&t.mirror!==best.mirror);if(best.mirror&&opposite.error-best.error<.018)return {kind:'unclear'};let length=t=>t.reduce((sum,z)=>sum+z.slice(1).reduce((a,p,i)=>a+dist(p,z[i]),0),0);let ratio=length(s)/length(best.s);if(ratio<.65||ratio>1.55)return {kind:'unclear'};let proper=false;if(best.digit===5&&s.length===2){let a=s[0],b=s[1],start=a[0],end=b.at(-1);proper=ordered(a,best.s[0])<.27&&ordered(b,best.s[1])<.20&&start[1]<.28&&b[0][1]<.25&&end[1]<.25&&end[0]-b[0][0]>.40;}if(best.digit===6&&s.length===1){let a=s[0];proper=ordered(a,best.s[0])<.27&&a[0][1]<.30&&a[0][0]>.40&&a.at(-1)[1]>.33;}return {kind:best.mirror?'mirror':'digit',digit:best.digit,proper,error:best.error};}
-// Original vector fish illustrations; traits distinguish common freshwater species.
-const fishData=[['Flussbarsch','#81994e','#d6cf90','perch'],['Bachforelle','#a38d54','#e8d5a5','trout'],['Hecht','#748c4b','#d3d9a1','pike'],['Rotfeder','#a3acaa','#e5e9d8','rudd'],['Zander','#8c9d8f','#dce2c9','zander'],['Karpfen','#9c804e','#e1c68b','carp']];
-function fishSVG(f,flip){let [name,body,belly,type]=f,slim=type==='pike',deep=type==='carp'||type==='rudd',top=slim?29:deep?12:19,bot=slim?53:deep?69:62,fin=type==='perch'||type==='rudd'?'#d36b38':body;let marks='';if(type==='perch'||type==='zander'){for(let x=45;x<105;x+=14)marks+=`<path d="M${x} ${top+5} l-5 24 6 10 5-30z" fill="#344c39" opacity=".8"/>`;}if(type==='trout'){for(let i=0;i<15;i++){let x=38+(i*17)%75,y=27+(i*11)%25;marks+=`<circle cx="${x}" cy="${y}" r="2.4" fill="${i%3===0?'#b84033':'#49463a'}"/>`;}}if(type==='pike'){for(let i=0;i<12;i++)marks+=`<ellipse cx="${43+(i*19)%72}" cy="${34+(i*7)%15}" rx="4" ry="2" fill="#e6dfaa"/>`;}if(type==='carp'||type==='rudd'){for(let x=45;x<113;x+=12)for(let y=27;y<58;y+=10)marks+=`<path d="M${x} ${y} q8 4 0 8" stroke="#6c785e" stroke-width=".8" fill="none" opacity=".6"/>`;}
-return `<svg class="fish ${flip?'flip':''}" viewBox="0 0 155 82" role="img" aria-label="${name}"><path d="M117 37 L149 19 L143 41 L150 62 L117 46Z" fill="${fin}" stroke="#344e46" stroke-width="1.5"/><path d="M49 ${top+9} ${type==='perch'||type==='zander'?'L53 5 L58 12 L63 2 L68 12 L73 5 L82 17 L94 13 L105 26':'Q76 0 100 25'}Z" fill="${body}" stroke="#344e46" stroke-width="1.4"/><path d="M65 ${bot-6} L80 77 L94 ${bot-4} M99 ${bot-8} L111 72 L119 ${bot-11}" fill="${fin}" stroke="#344e46" stroke-width="1.3"/><path d="M${slim?3:12} 41 Q24 ${top} 66 ${top} Q102 ${top} 125 40 Q105 ${bot} 67 ${bot} Q28 ${bot} ${slim?3:12} 41Z" fill="${body}" stroke="#344e46" stroke-width="1.7"/><path d="M19 44 Q63 51 115 45 Q96 ${bot-1} 67 ${bot-1} Q32 ${bot-1} 19 44" fill="${belly}" opacity=".9"/>${marks}<path d="M40 23 Q49 40 39 56 M13 43 L25 43" fill="none" stroke="#344e46" stroke-width="1.4"/><path d="M45 45 Q62 39 69 57 Q52 61 45 45" fill="${fin}" stroke="#344e46" stroke-width="1.1"/><circle cx="29" cy="35" r="5" fill="#fff6c9" stroke="#354a42"/><circle cx="28" cy="35" r="2.6" fill="#172e30"/>${type==='carp'?'<path d="M16 45 q-7 10 -12 7 M19 46 q-4 12 -9 11" stroke="#63503a" stroke-width="1.5" fill="none"/>':''}</svg>`;}
-const $=id=>document.getElementById(id),canvas=$('ink'),ctx=canvas.getContext('2d');let strokes=[],active=null,activeId=null,round=0,score=0,attempts=0,helpUsed=false,locked=false,skippable=false,sequence=[],size={w:0,h:0};
-function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function resize(){let r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;if(size.w===r.width&&size.h===r.height)return;let dpr=Math.min(devicePixelRatio||1,3);if(size.w&&size.h){strokes=strokes.map(s=>s.map(p=>[p[0]*r.width/size.w,p[1]*r.height/size.h]));}size={w:r.width,h:r.height};canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
-function draw(){ctx.clearRect(0,0,size.w,size.h);ctx.strokeStyle='#164b62';ctx.fillStyle='#164b62';ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';for(let s of strokes){if(!s.length)continue;ctx.beginPath();ctx.moveTo(...s[0]);for(let p of s.slice(1))ctx.lineTo(...p);ctx.stroke();if(s.length===1){ctx.beginPath();ctx.arc(...s[0],3.5,0,Math.PI*2);ctx.fill();}}}
-function point(e){let r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(r.width,e.clientX-r.left)),Math.max(0,Math.min(r.height,e.clientY-r.top))];}
-function beginInput(id,p){if(locked||active!==null)return;activeId=id;active=[point(p)];strokes.push(active);draw();}
-function moveInput(id,p){if(!active||activeId!==id)return;let q=point(p);if(dist(q,active.at(-1))>0.8){active.push(q);draw();}}
-function finishInput(id,p){if(activeId!==id)return;if(p)moveInput(id,p);active=null;activeId=null;}
-// Native touch events deliberately prevent browser scrolling, including iOS Safari.
-canvas.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();if(active===null){let t=e.changedTouches[0];beginInput('touch'+t.identifier,t)}},{passive:false});
-canvas.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault();for(let t of e.changedTouches)moveInput('touch'+t.identifier,t)},{passive:false});
-canvas.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault();for(let t of e.changedTouches)finishInput('touch'+t.identifier,t)},{passive:false});
-canvas.addEventListener('touchcancel',e=>{for(let t of e.changedTouches)finishInput('touch'+t.identifier)},{passive:false});
-canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.button>0||locked||active!==null)return;e.preventDefault();beginInput(e.pointerId,e);try{canvas.setPointerCapture(e.pointerId)}catch(_){}},{passive:false});
-canvas.addEventListener('pointermove',e=>{if(activeId!==e.pointerId)return;e.preventDefault();let events=e.getCoalescedEvents?.();for(let p of (events?.length?events:[e]))moveInput(e.pointerId,p)},{passive:false});
-canvas.addEventListener('pointerup',e=>finishInput(e.pointerId,e));canvas.addEventListener('pointercancel',e=>finishInput(e.pointerId));canvas.addEventListener('lostpointercapture',e=>finishInput(e.pointerId));
-function clear(){if(typeof activeId==='number'&&canvas.hasPointerCapture(activeId))canvas.releasePointerCapture(activeId);strokes=[];active=null;activeId=null;draw();}
-function message(t,style=''){ $('message').textContent=t;$('message').className='message '+style;}
-function showGuide(d){let paths=d===5?['M125 30 L120 118 C177 94 234 125 234 180 C234 235 173 267 117 228','M125 30 H235']:['M224 30 C157 43 112 102 112 175 C112 225 145 252 185 247 C252 240 254 163 212 144 C173 126 134 147 113 175'];let arrows=d===5?'<path d="M114 81 l6 12 7-11 M211 127 l12 4 -4-12 M174 24 l12 6 -12 6"/><text x="98" y="27">1</text><text x="133" y="20">2</text>':'<path d="M160 66 l-10 10 13-1 M105 162 l7 13 6-12 M227 164 l9 11 2-14"/><text x="233" y="28">1</text>'; $('guideDigit').innerHTML=paths.map(p=>`<path d="${p}" fill="none" stroke="#8ba9a5" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 13"/>`).join('')+`<g stroke="#087d70" stroke-width="2.5" fill="#087d70" font-size="17" font-weight="bold">${arrows}<circle cx="${d===5?125:224}" cy="30" r="5"/></g>`;}
-function start(){round=0;score=0;sequence=shuffle([5,5,5,5,5,6,6,6,6,6]);$('score').textContent=0;$('finish').classList.add('hidden');$('play').classList.remove('hidden');newRound();}
-function newRound(){attempts=0;helpUsed=false;locked=false;skippable=false;clear();$('guideDigit').innerHTML='';$('guideBtn').disabled=false;$('clearBtn').disabled=false;$('checkBtn').classList.remove('hidden');$('nextBtn').classList.add('hidden');$('nextBtn').textContent='Weiter →';$('round').textContent=`Runde ${round+1} von 10`;$('progress').style.width=`${round*10}%`;let d=sequence[round], pool=shuffle([...fishData]).slice(0,Math.random()<.5?1:2), fish=Array.from({length:d},(_,i)=>pool[i%pool.length]);$('pond').innerHTML=shuffle(fish).map(f=>fishSVG(f,Math.random()<.4)).join('');$('species').textContent=pool.map(f=>f[0]).join(' und ');message('Schreibe mit dem Finger oder einem Stift.');requestAnimationFrame(resize);}
-function check(){if(locked||active!==null)return;let r=recognize(strokes),d=sequence[round];if(r.kind==='small'){message('Schreibe eine große Zahl in das Feld.','hint');return;}if(r.kind==='digit'&&r.digit===d){let points=r.proper?(helpUsed?8:10):6;if(attempts>=2)points=Math.min(points,6);score+=points;$('score').textContent=score;locked=true;$('guideBtn').disabled=true;$('clearBtn').disabled=true;$('checkBtn').classList.add('hidden');$('nextBtn').classList.remove('hidden');$('nextBtn').textContent='Weiter →';$('progress').style.width=`${(round+1)*10}%`;if(r.proper)message(`Super! Richtig gezählt und geschrieben. +${points} Punkte`,'good');else{showGuide(d);message(`Die Zahl stimmt! +${points} Punkte. ${d===5?'Erst nach unten und den Bauch, dann oben den Strich.':'Oben rechts starten und die 6 in einem Zug schreiben.'}`,'hint');}return;}attempts++;let m=r.kind==='mirror'?`Deine ${r.digit} ist spiegelverkehrt. Der Bauch soll nach rechts zeigen. Schau auf den Startpunkt!`:r.kind==='digit'?'Zähle die Fische noch einmal. Welche Zahl passt?':'Diese Zahl kann ich noch nicht gut erkennen. Versuche es noch einmal, groß und langsam.';if(r.kind==='mirror'){showGuide(d);helpUsed=true;}if(attempts>=3){skippable=true;$('nextBtn').classList.remove('hidden');$('nextBtn').textContent='Überspringen';}message(m,'hint');}
-function next(){if(!locked&&!skippable)return;if(++round>=sequence.length){$('play').classList.add('hidden');$('finish').classList.remove('hidden');$('round').textContent='Alle 10 Runden geschafft';$('progress').style.width='100%';$('finalScore').textContent=`${score} / 100`;$('finalText').textContent=score>=90?'Fantastisch! Du bist ein echter Zahlen-Profi.':score>=65?'Klasse! Deine Zahlen werden immer besser.':'Gut geübt! Beim nächsten Mal klappt es noch besser.';return;}newRound();}
-$('clearBtn').onclick=()=>{if(!locked){clear();message('Versuche es noch einmal.');}};$('checkBtn').onclick=check;$('nextBtn').onclick=next;$('guideBtn').onclick=()=>{if(!locked){helpUsed=true;showGuide(sequence[round]);message(sequence[round]===5?'1: Nach unten und den Bauch. 2: Oben von links nach rechts.':'Starte oben rechts und schreibe die 6 ohne Absetzen.');}};$('restartBtn').onclick=start;new ResizeObserver(resize).observe($('pad'));start();
-</script></body></html>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c5162">
+  <title>Fisch-Zahlen-Detektiv</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>🐟 Fisch-Zahlen-Detektiv</h1>
+      <p class="round" id="round">Runde 1 von 10</p>
+    </div>
+    <div class="score"><span id="score">0</span><small>Punkte</small></div>
+  </header>
+  <div class="progress"><i id="progress" style="width:0%"></i></div>
+
+  <div id="play" class="play">
+    <section class="panel">
+      <h2>Wie viele Fische siehst du?</h2>
+      <p>Zähle alle Fische im Wasser.</p>
+      <div id="pond" class="pond" role="img" aria-label="Fische zum Zählen"></div>
+      <p id="species" class="species"></p>
+    </section>
+
+    <section class="panel">
+      <div class="drawtitle">
+        <h2>Schreibe die Zahl!</h2>
+        <button id="guideBtn">Schreibhilfe</button>
+      </div>
+      <div class="pad" id="pad">
+        <svg id="guide" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 25 H360 M0 140 H360 M0 255 H360" stroke="#d8e6e5" stroke-dasharray="6 7" fill="none"/>
+          <g id="guideDigit"></g>
+        </svg>
+        <canvas id="ink" aria-label="Schreibfeld für die Ziffer"></canvas>
+      </div>
+      <div class="actions">
+        <button id="clearBtn">↶ Löschen</button>
+        <button class="primary" id="checkBtn">Prüfen</button>
+        <button class="primary hidden" id="nextBtn">Weiter →</button>
+      </div>
+      <div id="message" class="message" role="status" aria-live="polite">Schreibe mit dem Finger oder einem Stift.</div>
+    </section>
+  </div>
+
+  <section id="finish" class="panel finish hidden">
+    <h2>Geschafft, Fisch-Detektiv!</h2>
+    <div class="big" id="finalScore"></div>
+    <p id="finalText"></p>
+    <button class="primary" id="restartBtn">Noch einmal spielen</button>
+  </section>
+
+  <details class="help">
+    <summary>Für Eltern: So wird gewertet</summary>
+    <p>10 Punkte: passende Ziffer und richtige Schreibfolge. 6 Punkte: richtige Ziffer, aber andere Strichfolge oder Schreibrichtung. 8 Punkte bei richtiger Schreibfolge nach Nutzung der Schreibhilfe. Spiegelverkehrte, unklare oder falsche Ziffern erhalten zunächst keine Punkte; ein neuer Versuch ist möglich. Nach zwei Fehlversuchen sind maximal 6 Punkte möglich. Nach drei Fehlversuchen kann die Runde übersprungen werden.</p>
+    <p>5: Abstrich und Bauch in einem Zug, absetzen, oben von links nach rechts. 6: oben rechts starten, nach links unten schwingen und den Bauch nach rechts schließen. Die Erkennung erfolgt lokal anhand von Form- und Strichmustern und kann sich bei ungewöhnlichen Handschriften irren.</p>
+  </details>
+</main>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
