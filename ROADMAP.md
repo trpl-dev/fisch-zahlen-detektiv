@@ -28,14 +28,14 @@ sich als einzelne Aufgabe an Claude Code geben lässt („Setze Punkt 2 der Road
 
 ## 3. Spielgefühl für Kinder
 
-7. **Rückmeldung ohne Lesen.** Die Zielgruppe liest kaum. Ton (Web Audio, ohne Dateien),
+7. **Rückmeldung ohne Lesen.** Knöpfe sind schon Symbole, Hinweise sind noch kurze Sätze. Ton (Web Audio, ohne Dateien),
    kleine Animation bei Erfolg (Fische schwimmen davon/freuen sich), Vorlesen der Hinweise per
    `speechSynthesis`, Ton abschaltbar.
 8. **Animierte Schreibhilfe.** Ein Punkt fährt die Ziffer in der richtigen Reihenfolge ab,
    statt nur Pfeile zu zeigen.
 9. **Nach Fehlversuch automatisch leeren** oder die alte Tinte ausgrauen – bisher muss das Kind
    selbst „Löschen“ tippen, sonst wird der nächste Versuch über den alten geschrieben.
-10. **Belohnung am Ende.** Sterne statt „82 / 100“, gesammelte Fischarten als Album.
+10. **Belohnung am Ende.** Gesammelte Fischarten als Album.
 11. **Lebendiger Teich.** Leichte Schwimmbewegung, Blasen, Wasserpflanzen; mit
     `prefers-reduced-motion` abschaltbar.
 

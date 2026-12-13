@@ -1,21 +1,23 @@
 # Fisch-Zahlen-Detektiv
 
-Lernspiel für Vorschul- und Grundschulkinder: Fische im Teich zählen und die Ziffer mit dem
+Lernspiel für einen Erstklässler: Fische im Teich zählen und die Ziffer mit dem
 Finger oder Stift schreiben. Bewertet wird nicht nur die Form, sondern auch die richtige
 Schreibfolge. Zielgerät ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
 
 ## Leitplanken
 
 - **Kein Build-Schritt, keine Laufzeit-Abhängigkeiten.** Reines HTML, CSS und ES-Module. GitHub
-  Pages ist für das Repo aktiviert und liefert die Dateien unverändert aus – was im
-  veröffentlichten Branch liegt, ist live.
+  Pages liefert den Branch `main` unverändert aus (https://trpl-dev.github.io/fisch-zahlen-detektiv/)
+  – was in `main` liegt, ist live.
 - **Nur relative Pfade** (`css/…`, `js/…`): Die Seite läuft unter einem Unterpfad
   (`/fisch-zahlen-detektiv/`).
 - **Alles lokal im Browser.** Keine Tracker, keine externen Requests, keine Fonts/CDNs. Die
   Handschrift eines Kindes verlässt das Gerät nicht.
-- **Sprache:** UI-Texte auf Deutsch, kindgerecht, ermutigend, kurz. Code, Bezeichner und
-  Code-Kommentare auf Englisch.
-- **Zielgruppe sind Kinder, die noch nicht sicher lesen.** Große Touch-Ziele (min. 44 px), keine
+- **So wenig Text wie möglich.** Das Kind lernt gerade erst lesen: Symbole statt Wörter auf
+  Knöpfen (mit `aria-label`), Hinweise höchstens ein kurzer Satz, keine Erklärtexte. Längere
+  Texte nur im eingeklappten Elternbereich.
+- **Sprache:** UI-Texte auf Deutsch, ermutigend. Code, Bezeichner und Code-Kommentare auf Englisch.
+- **Kindgerecht:** Große Touch-Ziele (min. 44 px), keine
   Zeitlimits, Fehler führen zu einem Hinweis und einem neuen Versuch, nie zu Punktabzug.
 
 ## Aufbau

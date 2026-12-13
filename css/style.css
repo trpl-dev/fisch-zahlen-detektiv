@@ -42,10 +42,10 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
   text-align: center;
   white-space: nowrap;
   font-weight: 800;
+  font-size: 20px;
 }
-.score small { display: block; font-size: 12px; font-weight: 600; }
 
-.round { font-size: 13px; color: #47636a; font-weight: 700; margin: 4px 0; }
+.round { font-size: 15px; color: #47636a; font-weight: 700; margin: 4px 0; }
 
 .progress { height: 7px; border-radius: 9px; background: #cbe1df; overflow: hidden; }
 .progress i { display: block; height: 100%; background: #087d70; transition: width .25s; }
@@ -77,11 +77,10 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
   filter: drop-shadow(0 3px 1px #16445020);
 }
 .fish.flip { transform: scaleX(-1); }
-.species { font-size: 13px; color: #47636a; margin: 5px 0 0; }
 
 /* Writing pad */
 .drawtitle { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.drawtitle button { padding: 7px 12px; min-height: 38px; font-size: 14px; }
+.drawtitle button { padding: 4px 18px; font-size: 22px; }
 
 .pad {
   position: relative;
@@ -106,7 +105,7 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
 }
 
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.actions button { flex: 1; }
+.actions button { flex: 1; font-size: 28px; line-height: 1; min-height: 56px; }
 
 .message {
   min-height: 50px;
@@ -115,7 +114,9 @@ button:focus-visible { outline: 3px solid #ecae42; outline-offset: 3px; }
   background: #edf5f4;
   border-radius: 12px;
   font-weight: 650;
+  font-size: 18px;
 }
+.message:empty { visibility: hidden; }
 .message.good { background: #d9f3dd; color: #185b38; }
 .message.hint { background: #fff0d0; color: #754c0b; }
 

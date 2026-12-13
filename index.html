@@ -12,24 +12,22 @@
   <header>
     <div>
       <h1>🐟 Fisch-Zahlen-Detektiv</h1>
-      <p class="round" id="round">Runde 1 von 10</p>
+      <p class="round" id="round" aria-label="Runde 1 von 10">1 / 10</p>
     </div>
-    <div class="score"><span id="score">0</span><small>Punkte</small></div>
+    <div class="score" aria-label="Punkte">⭐ <span id="score">0</span></div>
   </header>
   <div class="progress"><i id="progress" style="width:0%"></i></div>
 
   <div id="play" class="play">
     <section class="panel">
-      <h2>Wie viele Fische siehst du?</h2>
-      <p>Zähle alle Fische im Wasser.</p>
+      <h2>Wie viele Fische?</h2>
       <div id="pond" class="pond" role="img" aria-label="Fische zum Zählen"></div>
-      <p id="species" class="species"></p>
     </section>
 
     <section class="panel">
       <div class="drawtitle">
         <h2>Schreibe die Zahl!</h2>
-        <button id="guideBtn">Schreibhilfe</button>
+        <button id="guideBtn" aria-label="Schreibhilfe">?</button>
       </div>
       <div class="pad" id="pad">
         <svg id="guide" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
@@ -39,25 +37,24 @@
         <canvas id="ink" aria-label="Schreibfeld für die Ziffer"></canvas>
       </div>
       <div class="actions">
-        <button id="clearBtn">↶ Löschen</button>
-        <button class="primary" id="checkBtn">Prüfen</button>
-        <button class="primary hidden" id="nextBtn">Weiter →</button>
+        <button id="clearBtn" aria-label="Löschen">↶</button>
+        <button class="primary" id="checkBtn" aria-label="Prüfen">✓</button>
+        <button class="primary hidden" id="nextBtn" aria-label="Weiter">→</button>
       </div>
-      <div id="message" class="message" role="status" aria-live="polite">Schreibe mit dem Finger oder einem Stift.</div>
+      <div id="message" class="message" role="status" aria-live="polite"></div>
     </section>
   </div>
 
   <section id="finish" class="panel finish hidden">
-    <h2>Geschafft, Fisch-Detektiv!</h2>
+    <h2>Geschafft!</h2>
     <div class="big" id="finalScore"></div>
     <p id="finalText"></p>
-    <button class="primary" id="restartBtn">Noch einmal spielen</button>
+    <button class="primary" id="restartBtn">Noch einmal</button>
   </section>
 
   <details class="help">
-    <summary>Für Eltern: So wird gewertet</summary>
-    <p>10 Punkte: passende Ziffer und richtige Schreibfolge. 6 Punkte: richtige Ziffer, aber andere Strichfolge oder Schreibrichtung. 8 Punkte bei richtiger Schreibfolge nach Nutzung der Schreibhilfe. Spiegelverkehrte, unklare oder falsche Ziffern erhalten zunächst keine Punkte; ein neuer Versuch ist möglich. Nach zwei Fehlversuchen sind maximal 6 Punkte möglich. Nach drei Fehlversuchen kann die Runde übersprungen werden.</p>
-    <p>5: Abstrich und Bauch in einem Zug, absetzen, oben von links nach rechts. 6: oben rechts starten, nach links unten schwingen und den Bauch nach rechts schließen. Die Erkennung erfolgt lokal anhand von Form- und Strichmustern und kann sich bei ungewöhnlichen Handschriften irren.</p>
+    <summary>Für Eltern</summary>
+    <p>10 Punkte: richtige Ziffer und Schreibfolge (8 mit Schreibhilfe). 6 Punkte: richtige Ziffer, andere Schreibfolge. Spiegelverkehrt oder falsch: neuer Versuch, ab dem dritten Versuch höchstens 6 Punkte. Nach drei Fehlversuchen kann die Runde übersprungen werden. Die Erkennung läuft nur auf diesem Gerät und kann sich irren.</p>
   </details>
 </main>
 <script type="module" src="js/game.js"></script>

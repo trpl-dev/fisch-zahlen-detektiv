@@ -8,7 +8,7 @@ const POINTS = { proper: 10, properWithHelp: 8, shapeOnly: 6 };
 const CAP_AFTER_ATTEMPTS = 2;   // from this many failed attempts on, at most POINTS.shapeOnly
 const SKIP_AFTER_ATTEMPTS = 3;
 
-/** Per digit: how to write it (pad guide in the 360x280 viewBox of #guide, and texts). */
+/** Per digit: how to write it, drawn into the 360x280 viewBox of #guide. */
 const GUIDES = {
   5: {
     paths: [
@@ -17,8 +17,6 @@ const GUIDES = {
     ],
     arrows: '<path d="M114 81 l6 12 7-11 M211 127 l12 4 -4-12 M174 24 l12 6 -12 6"/><text x="98" y="27">1</text><text x="133" y="20">2</text>',
     start: [125, 30],
-    steps: '1: Nach unten und den Bauch. 2: Oben von links nach rechts.',
-    correction: 'Erst nach unten und den Bauch, dann oben den Strich.',
   },
   6: {
     paths: [
@@ -26,8 +24,6 @@ const GUIDES = {
     ],
     arrows: '<path d="M160 66 l-10 10 13-1 M105 162 l7 13 6-12 M227 164 l9 11 2-14"/><text x="233" y="28">1</text>',
     start: [224, 30],
-    steps: 'Starte oben rechts und schreibe die 6 ohne Absetzen.',
-    correction: 'Oben rechts starten und die 6 in einem Zug schreiben.',
   },
 };
 
@@ -216,8 +212,9 @@ function newRound() {
   $('clearBtn').disabled = false;
   $('checkBtn').classList.remove('hidden');
   $('nextBtn').classList.add('hidden');
-  $('nextBtn').textContent = 'Weiter →';
-  $('round').textContent = `Runde ${round + 1} von ${sequence.length}`;
+  $('nextBtn').setAttribute('aria-label', 'Weiter');
+  $('round').textContent = `${round + 1} / ${sequence.length}`;
+  $('round').setAttribute('aria-label', `Runde ${round + 1} von ${sequence.length}`);
   setProgress(round);
 
   // one or two species per round
@@ -225,9 +222,8 @@ function newRound() {
   const pool = shuffle([...fishData]).slice(0, Math.random() < .5 ? 1 : 2);
   const fish = Array.from({ length: digit }, (_, i) => pool[i % pool.length]);
   $('pond').innerHTML = shuffle(fish).map(f => fishSVG(f, Math.random() < .4)).join('');
-  $('species').textContent = pool.map(f => f[0]).join(' und ');
 
-  message('Schreibe mit dem Finger oder einem Stift.');
+  message('');
   requestAnimationFrame(resize);
 }
 
@@ -237,7 +233,7 @@ function check() {
   const digit = sequence[round];
 
   if (r.kind === 'small') {
-    message('Schreibe eine große Zahl in das Feld.', 'hint');
+    message('Schreibe größer!', 'hint');
     return;
   }
 
@@ -251,23 +247,22 @@ function check() {
     $('clearBtn').disabled = true;
     $('checkBtn').classList.add('hidden');
     $('nextBtn').classList.remove('hidden');
-    $('nextBtn').textContent = 'Weiter →';
     setProgress(round + 1);
     if (r.proper) {
-      message(`Super! Richtig gezählt und geschrieben. +${points} Punkte`, 'good');
+      message(`Super! +${points}`, 'good');
     } else {
       showGuide(digit);
-      message(`Die Zahl stimmt! +${points} Punkte. ${GUIDES[digit].correction}`, 'hint');
+      message(`Richtig! +${points} – Schau auf die Pfeile.`, 'hint');
     }
     return;
   }
 
   attempts++;
   const text = r.kind === 'mirror'
-    ? `Deine ${r.digit} ist spiegelverkehrt. Der Bauch soll nach rechts zeigen. Schau auf den Startpunkt!`
+    ? 'Spiegelverkehrt! Schau auf die Pfeile.'
     : r.kind === 'digit'
-      ? 'Zähle die Fische noch einmal. Welche Zahl passt?'
-      : 'Diese Zahl kann ich noch nicht gut erkennen. Versuche es noch einmal, groß und langsam.';
+      ? 'Zähle noch einmal!'
+      : 'Noch einmal – groß und langsam.';
   if (r.kind === 'mirror') {
     showGuide(digit);
     helpUsed = true;
@@ -275,7 +270,7 @@ function check() {
   if (attempts >= SKIP_AFTER_ATTEMPTS) {
     skippable = true;
     $('nextBtn').classList.remove('hidden');
-    $('nextBtn').textContent = 'Überspringen';
+    $('nextBtn').setAttribute('aria-label', 'Überspringen');
   }
   message(text, 'hint');
 }
@@ -293,20 +288,18 @@ function finish() {
   const max = sequence.length * POINTS.proper;
   $('play').classList.add('hidden');
   $('finish').classList.remove('hidden');
-  $('round').textContent = `Alle ${sequence.length} Runden geschafft`;
+  $('round').textContent = `${sequence.length} / ${sequence.length}`;
   setProgress(sequence.length);
-  $('finalScore').textContent = `${score} / ${max}`;
-  $('finalText').textContent = score >= .9 * max
-    ? 'Fantastisch! Du bist ein echter Zahlen-Profi.'
-    : score >= .65 * max
-      ? 'Klasse! Deine Zahlen werden immer besser.'
-      : 'Gut geübt! Beim nächsten Mal klappt es noch besser.';
+  const stars = score >= .9 * max ? 3 : score >= .65 * max ? 2 : 1;
+  $('finalScore').textContent = '⭐'.repeat(stars);
+  $('finalScore').setAttribute('aria-label', `${stars} von 3 Sternen`);
+  $('finalText').textContent = `${score} / ${max}`;
 }
 
 $('clearBtn').onclick = () => {
   if (!locked) {
     clear();
-    message('Versuche es noch einmal.');
+    message('');
   }
 };
 $('checkBtn').onclick = check;
@@ -315,7 +308,7 @@ $('guideBtn').onclick = () => {
   if (!locked) {
     helpUsed = true;
     showGuide(sequence[round]);
-    message(GUIDES[sequence[round]].steps);
+    message('Folge den Pfeilen.');
   }
 };
 $('restartBtn').onclick = start;

@@ -21,7 +21,8 @@ weil Browser ES-Module nicht über `file://` laden.
 
 ## Veröffentlichen
 
-Das Repository wird über GitHub Pages ausgeliefert. Es gibt keinen Build-Schritt.
+GitHub Pages liefert den Branch `main` direkt aus, ohne Build-Schritt:
+<https://trpl-dev.github.io/fisch-zahlen-detektiv/>
 
 ## Weiterentwickeln
 
