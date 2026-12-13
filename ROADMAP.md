@@ -5,9 +5,9 @@ Code geben („Setze Punkt 2 der Roadmap um“).
 
 ## Offen
 
-1. **Echte Schriftproben sammeln.** Die Erkennung ist nur mit künstlich verformten Vorlagen
-   geprüft. Mit `?record` ein paar Partien aufnehmen, die JSON-Datei nach `tests/fixtures/`
-   legen und danach die Schwellwerte (`LIMITS`) abstimmen. Das Werkzeug ist da, die Daten fehlen.
+1. **Echte Schriftproben sammeln.** Die Erkennung kennt für 5 und 6 viele Schreibweisen, sie
+   sind aber von Hand nachgebaut. Mit `?record` ein paar Partien aufnehmen und die JSON-Datei
+   nach `tests/fixtures/` legen; was dann durchfällt, zeigt, welche Varianten noch fehlen.
 2. **Auf echtem iPad gegenprüfen.** Schreiben mit Finger und Stift, Töne, Vorlesen, „Zum
    Home-Bildschirm“ und Offline-Start sind nur in Chromium getestet.
 3. **Weitere Ziffern abfragen.** Vorlagen und Schreibhilfe für 0–9 sind vorhanden, der Teich kann

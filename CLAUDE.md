@@ -58,22 +58,30 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
 `recognize(strokes, expected)` bekommt Striche in Pixelkoordinaten des Schreibfelds und liefert
 `{kind: 'small' | 'unclear' | 'mirror' | 'digit', digit, proper, error}`.
 
-1. Zu kurze Striche verwerfen, Zeichnung auf die Einheitsbox normalisieren (sehr schmale
-   Zeichnungen bleiben schmal, damit eine 1 ein Strich bleibt).
-2. Formvergleich gegen jede Vorlage – alle Ziffern, alle Varianten, normal und gespiegelt – über
-   Punktwolken (unabhängig von Strichfolge und -richtung). Die beste Vorlage bestimmt die
-   Ziffer. Die abgefragte Ziffer (`expected`) bekommt bei fast gleich guter Passung den Vorzug.
-3. `proper`: Die Striche müssen in Anzahl, Reihenfolge, Richtung, Start- und Endpunkt einer als
-   `taught` markierten Variante folgen.
+1. Zu kurze Striche verwerfen. Zeichnung normalisieren: Tintenschwerpunkt in die Mitte, Streuung
+   pro Achse angleichen. Bewusst **nicht** über die Bounding-Box – ein etwas längerer Balken der
+   5 verschob sonst die ganze Ziffer und machte sie unkenntlich.
+2. Formvergleich über Punktwolken (unabhängig von Strichfolge und -richtung) gegen alle Vorlagen.
+   Die abgefragte Ziffer (`expected`) gewinnt, solange keine andere Ziffer klar besser passt
+   (`expectedMargin`). „Gespiegelt“ gibt es nur für die abgefragte Ziffer und nur, wenn ihr
+   Spiegelbild klar besser passt als das Original (`minMirrorMargin`).
+3. `proper` für 5 und 6 über Regeln (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
+   kommt, in welche Richtung er läuft – nicht über den Vergleich mit einer exakten Form.
 
-Schwellwerte stehen in `LIMITS` (`js/recognizer.js`), Vorlagen in `DIGIT_VARIANTS`
-(`js/templates.js`). Die erste Variante einer Ziffer ist die, die die Schreibhilfe zeigt – die
-Schreibhilfe wird daraus erzeugt und kann nicht von der Erkennung abweichen.
+**Im Zweifel für das Kind.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
+zu nennen ist der schlimmste Fehler, den das Spiel machen kann – schlimmer als eine Kritzelei
+durchzulassen. Bei jeder Änderung an der Erkennung zuerst darauf prüfen.
 
-Die Vorlagen sind von Hand konstruiert und nur mit künstlich verformten Varianten geprüft, nicht
-mit echten Kinderschriften. Mit `?record` in der URL sammelt das Spiel Schriftproben; im
-Elternbereich lassen sie sich als JSON speichern und nach `tests/fixtures/` legen (siehe
-`tests/fixtures/README.md`). Vor Änderungen an Schwellwerten solche Proben besorgen.
+Vorlagen stehen in `DIGIT_VARIANTS` (`js/templates.js`). Für 5 und 6 gibt es zusätzlich viele
+Handschrift-Varianten (`HANDWRITTEN`: eckig, schräg, kleiner Bauch, gerader Abstrich …); die
+anderen Ziffern dienen nur als Gegenbeispiele. Die erste Variante einer Ziffer ist die, die die
+Schreibhilfe zeigt. Schwellwerte stehen in `LIMITS` (`js/recognizer.js`).
+
+**Wenn eine Schreibweise nicht erkannt wird:** nachstellen oder mit `?record` aufnehmen (im
+Elternbereich als JSON speichern), als Datei nach `tests/fixtures/` legen – der Test schlägt
+dann fehl – und danach die Erkennung anpassen, meist durch eine weitere Variante in
+`HANDWRITTEN`. `tests/fixtures/eckige-5.json` ist so entstanden. Die Varianten sind von Hand
+nachgebaut, nicht aus echten Aufnahmen; jede echte Probe ist wertvoll.
 
 ## Punkte (muss zum Elterntext in `index.html` passen)
 

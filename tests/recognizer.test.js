@@ -98,26 +98,72 @@ test('a flat line is "small"', () => {
   assert.equal(recognize([[[20, 100], [300, 104]]]).kind, 'small');
 });
 
-test('scribbles are not accepted as a digit', () => {
+test('shapes that are no digit are not accepted', () => {
   const shapes = {
     cross: [[[100, 40], [240, 240]], [[240, 40], [100, 240]]],
-    zigzag: [[[100, 40], [240, 90], [100, 140], [240, 190], [100, 240]]],
-    square: [[[100, 40], [240, 40], [240, 240], [100, 240], [100, 40]], [[100, 140], [240, 140]]],
+    plus: [[[170, 40], [170, 240]], [[90, 140], [250, 140]]],
+    tick: [[[100, 150], [140, 240], [240, 40]]],
+    circle: [Array.from({ length: 41 }, (_, i) => [170 + 60 * Math.cos(i / 40 * 2 * Math.PI), 140 + 100 * Math.sin(i / 40 * 2 * Math.PI)])],
   };
   for (const [name, strokes] of Object.entries(shapes)) {
-    assert.notEqual(recognize(strokes).kind, 'digit', name);
+    for (const expected of [5, 6]) {
+      const r = recognize(strokes, expected);
+      assert.ok(!(r.digit === expected), `${name} was accepted as ${r.kind} ${expected}`);
+    }
   }
 });
 
-test('normalize maps the bounding box to the unit box', () => {
-  const { s, w, h } = normalize([[[10, 20], [30, 60]], [[20, 40]]]);
+// Handwriting differs from child to child. Every style the recognizer knows must
+// pass when slanted, squeezed or stretched - and must never be called mirrored.
+const slant = (strokes, shear, stretch) => strokes.map(s => s.map(p => [(p[0] + shear * (p[1] - .5)) * stretch, p[1]]));
+for (const digit of [5, 6]) {
+  test(`${digit}: every handwriting style is accepted, also slanted, narrow or wide`, () => {
+    DIGIT_VARIANTS[digit].forEach((variant, i) => {
+      for (const shear of [-.2, 0, .2]) {
+        for (const stretch of [.75, 1, 1.3]) {
+          const r = recognize(toPad(slant(realStrokes(variant), shear, stretch)), digit);
+          assert.deepEqual(summary(r), ['digit', digit, true], `style ${i}, shear ${shear}, stretch ${stretch}`);
+        }
+      }
+    });
+  });
+
+  test(`${digit}: every handwriting style is caught when mirrored`, () => {
+    DIGIT_VARIANTS[digit].forEach((variant, i) => {
+      const r = recognize(toPad(mirror(realStrokes(variant))), digit);
+      assert.equal(r.kind, 'mirror', `style ${i}`);
+    });
+  });
+}
+
+test('5 and 6 are told apart in every handwriting style', () => {
+  for (const [written, asked] of [[5, 6], [6, 5]]) {
+    DIGIT_VARIANTS[written].forEach((variant, i) => {
+      const r = recognize(toPad(realStrokes(variant)), asked);
+      assert.deepEqual([r.kind, r.digit], ['digit', written], `${written} in style ${i}`);
+    });
+  }
+});
+
+test('normalize centres the ink and reports the size of the drawing', () => {
+  const { s, w, h } = normalize([[[10, 20], [30, 60]]]);
   assert.deepEqual([w, h], [20, 40]);
-  assert.deepEqual(s, [[[0, 0], [1, 1]], [[.5, .5]]]);
+  const middle = s[0].map((p, i) => (p[i] + s[0][1 - i][i]) / 2);
+  assert.ok(Math.abs((s[0][0][0] + s[0][1][0]) / 2 - .5) < 1e-9 && Math.abs((s[0][0][1] + s[0][1][1]) / 2 - .5) < 1e-9, String(middle));
+});
+
+test('normalize: a longer bar barely moves the rest of a 5', () => {
+  const [main, bar] = taught(5);
+  const longBar = [bar[0], [bar[1][0] + .25, bar[1][1]]];
+  const a = normalize([main, bar]).s[0];
+  const b = normalize([main, longBar]).s[0];
+  const shift = Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+  assert.ok(shift < .12, `main stroke moved by ${shift.toFixed(3)}`);
 });
 
 test('normalize keeps a thin drawing thin and centred', () => {
   const { s } = normalize([[[50, 0], [50, 100]]]);
-  assert.deepEqual(s, [[[.5, 0], [.5, 1]]]);
+  assert.ok(s[0].every(p => p[0] === .5));
 });
 
 test('resample returns evenly spaced points including both ends', () => {

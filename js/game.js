@@ -326,7 +326,8 @@ function check() {
   draw();
   animate($('pad'), 'shake');
   sound('nope');
-  if (outcome === 'mirror') {
+  if (outcome === 'mirror' || attempts >= CAP_AFTER_ATTEMPTS) {
+    // show how it is written; after two misses always, so the child can trace it
     showGuide(digit);
     helpUsed = true;
   }

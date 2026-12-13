@@ -4,6 +4,7 @@
 // more variants; the first variant is the one taught in the writing guide.
 //   strokes  in the order and direction they should be written
 //   taught   false: the shape counts as the digit, but never as "proper" writing
+//            (only for digits without a rule in WRITING_RULES, see recognizer.js)
 //   aspect   real width / height, used to draw the guide and to keep thin digits thin
 //   mirror   false for shapes that look the same mirrored
 
@@ -56,6 +57,50 @@ const six = [
 
 const nineLoop = arc(.5, .3, .5, .3, -20, -380);
 
+// The same digits as children really write them: angular, slanted, with a small
+// or a wide belly. They only widen what is recognized; the guide shows the first
+// variant of each digit.
+const HANDWRITTEN = {
+  5: [
+    // angular belly
+    { aspect: 0.53, strokes: [[[0.05, 0], [0.05, 0.45], [0.81, 0.45], [0.9, 0.55], [0.9, 0.9], [0.71, 1], [0, 1]], [[0.05, 0], [1, 0]]] },
+    // boxy
+    { aspect: 0.58, strokes: [[[0.09, 0], [0.05, 0.42], [0.82, 0.42], [0.82, 1], [0, 1]], [[0.09, 0], [1, 0.03]]] },
+    // small belly
+    { aspect: 0.4, strokes: [[[0.06, 0.02], [0, 0.6], [0.41, 0.55], [0.82, 0.64], [0.88, 0.83], [0.59, 1], [0, 0.98]], [[0.06, 0.02], [1, 0]]] },
+    // slanted
+    { aspect: 0.67, strokes: [[[0.38, 0.02], [0.21, 0.49], [0.48, 0.44], [0.72, 0.53], [0.76, 0.77], [0.55, 0.98], [0.1, 1], [0, 0.93]], [[0.38, 0.02], [1, 0]]] },
+    // long bar
+    { aspect: 0.75, strokes: [[[0.1, 0.05], [0.07, 0.45], [0.3, 0.38], [0.57, 0.42], [0.7, 0.63], [0.6, 0.88], [0.3, 1], [0, 0.93]], [[0.1, 0.05], [1, 0]]] },
+    // wide belly
+    { aspect: 0.88, strokes: [[[0.11, 0], [0.08, 0.34], [0.44, 0.27], [0.89, 0.39], [1, 0.68], [0.78, 0.95], [0.33, 1], [0, 0.88]], [[0.11, 0], [0.78, 0]]] },
+    // little hook where the belly starts
+    { aspect: 0.48, strokes: [[[0.05, 0.02], [0, 0.47], [0.11, 0.39], [0.63, 0.37], [1, 0.52], [1, 0.8], [0.63, 1], [0, 0.97]], [[0, 0], [0.95, 0]]] },
+    // bar a little low
+    { aspect: 0.53, strokes: [[[0.08, 0], [0.06, 0.44], [0.47, 0.37], [0.9, 0.49], [0.97, 0.77], [0.66, 1], [0.06, 0.96]], [[0, 0.04], [1, 0.06]]] },
+    // tall and narrow
+    { aspect: 0.3, strokes: [[[0.07, 0.01], [0.04, 0.53], [0.48, 0.47], [0.89, 0.53], [1, 0.78], [0.62, 1], [0, 0.96]], [[0.07, 0.01], [0.89, 0]]] },
+  ],
+  6: [
+    // round
+    { aspect: 0.49, strokes: [[[0.9, 0], [0.43, 0.14], [0.1, 0.42], [0, 0.7], [0.19, 0.93], [0.57, 1], [0.9, 0.91], [1, 0.72], [0.81, 0.58], [0.43, 0.56], [0.1, 0.7]]] },
+    // straight stem
+    { aspect: 0.4, strokes: [[[0.94, 0], [0.12, 0.56], [0, 0.79], [0.24, 0.98], [0.71, 1], [1, 0.86], [0.94, 0.67], [0.53, 0.6], [0.09, 0.72]]] },
+    // small loop
+    { aspect: 0.3, strokes: [[[0.92, 0], [0.31, 0.26], [0, 0.58], [0, 0.86], [0.31, 1], [0.77, 1], [1, 0.88], [0.85, 0.77], [0.46, 0.74], [0.08, 0.84]]] },
+    // big loop
+    { aspect: 0.6, strokes: [[[0.6, 0], [0.2, 0.24], [0, 0.57], [0.08, 0.86], [0.44, 1], [0.84, 0.93], [1, 0.71], [0.84, 0.5], [0.44, 0.45], [0.08, 0.6]]] },
+    // upright
+    { aspect: 0.35, strokes: [[[0.47, 0], [0.13, 0.28], [0, 0.6], [0.07, 0.88], [0.4, 1], [0.87, 0.95], [1, 0.79], [0.73, 0.65], [0.33, 0.65], [0.04, 0.77]]] },
+    // curl at the top
+    { aspect: 0.43, strokes: [[[0.95, 0.08], [0.73, 0], [0.35, 0.1], [0.08, 0.38], [0, 0.71], [0.18, 0.95], [0.62, 1], [0.96, 0.89], [1, 0.73], [0.73, 0.61], [0.35, 0.64], [0.04, 0.78]]] },
+    // loop crossing the stem
+    { aspect: 0.44, strokes: [[[0.89, 0], [0.32, 0.33], [0.11, 0.65], [0.21, 0.91], [0.58, 1], [0.95, 0.91], [1, 0.72], [0.68, 0.63], [0.26, 0.67], [0, 0.79]]] },
+    // flat loop
+    { aspect: 0.61, strokes: [[[0.72, 0], [0.32, 0.27], [0.04, 0.61], [0, 0.83], [0.24, 1], [0.72, 1], [1, 0.88], [0.92, 0.73], [0.56, 0.66], [0.16, 0.71]]] },
+  ],
+};
+
 export const DIGIT_VARIANTS = {
   0: [
     // start at the top, go left (counter-clockwise)
@@ -85,9 +130,11 @@ export const DIGIT_VARIANTS = {
   ],
   5: [
     { strokes: five },
+    ...HANDWRITTEN[5],
   ],
   6: [
     { strokes: six },
+    ...HANDWRITTEN[6],
   ],
   7: [
     // bar to the right, then down to the left

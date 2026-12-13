@@ -11,12 +11,10 @@ export const LIMITS = {
   minStrokeLength: 9,       // px; shorter strokes are ignored as accidental taps
   minHeight: 35,            // px
   maxAspect: 1.8,           // width / height; flatter is not a digit
-  thinAspect: .45,          // narrower drawings (a "1") keep their proportions
-  maxShapeError: .105,      // worse than this is "unclear"
-  minMirrorMargin: .018,    // a mirrored match must beat the normal one by this much
-  expectedMargin: .006,     // benefit of the doubt for the digit that is asked for
-  minLengthRatio: .65,      // ink length relative to the template
-  maxLengthRatio: 1.55,
+  thinAspect: .3,           // narrower drawings (a "1") keep their proportions
+  maxShapeError: .1,        // worse than this is "unclear"
+  expectedMargin: .02,      // the digit that is asked for wins against others that fit about as well
+  minMirrorMargin: .012,    // a mirrored match must beat the normal one by this much
   maxOrderedError: .27,     // stroke vs. template stroke, point by point
   maxStartError: .32,       // where a stroke begins ...
   maxEndError: .38,         // ... and ends
@@ -28,8 +26,6 @@ export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export function strokeLength(stroke) {
   return stroke.slice(1).reduce((sum, p, i) => sum + dist(p, stroke[i]), 0);
 }
-
-const inkLength = drawing => drawing.reduce((sum, stroke) => sum + strokeLength(stroke), 0);
 
 /** n points evenly spaced along the stroke. */
 export function resample(stroke, n) {
@@ -52,22 +48,36 @@ export function resample(stroke, n) {
   return out;
 }
 
+/** How many standard deviations of ink fill the unit box. */
+const SPREAD = 3.4;
+
 /**
- * Stretch the drawing's bounding box to the unit box; also returns the original size.
- * Very thin drawings are centred instead of stretched, so a "1" stays a line.
+ * Bring a drawing into a common frame: its centre of ink goes to (.5, .5) and the
+ * spread of the ink (standard deviation per axis) is made equal for every drawing.
+ * Unlike the bounding box, this barely changes when a single stroke is a little
+ * longer or shorter, e.g. the bar of a 5. Thin drawings stay thin.
+ * Also returns the size of the bounding box in input units.
  */
 export function normalize(strokes) {
-  const pts = strokes.flat();
-  const xs = pts.map(p => p[0]);
-  const ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  const w = Math.max(...xs) - x0;
-  const h = Math.max(...ys) - y0;
-  const sx = Math.max(w, LIMITS.thinAspect * h) || 1;
-  const pad = (sx - w) / 2;
+  const all = strokes.flat();
+  const xs = all.map(p => p[0]);
+  const ys = all.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+
+  // evenly spaced ink, so that slowly drawn parts do not weigh more
+  const total = strokes.reduce((sum, s) => sum + strokeLength(s), 0);
+  const ink = total > 0
+    ? strokes.flatMap(s => resample(s, Math.max(2, Math.round(strokeLength(s) / total * 96))))
+    : all;
+  const mean = k => ink.reduce((sum, p) => sum + p[k], 0) / ink.length;
+  const mx = mean(0);
+  const my = mean(1);
+  const deviation = (k, m) => Math.sqrt(ink.reduce((sum, p) => sum + (p[k] - m) ** 2, 0) / ink.length);
+  const sy = deviation(1, my) || 1;
+  const sx = Math.max(deviation(0, mx), LIMITS.thinAspect * sy);
   return {
-    s: strokes.map(s => s.map(p => [(p[0] - x0 + pad) / sx, (p[1] - y0) / (h || 1)])),
+    s: strokes.map(s => s.map(p => [(p[0] - mx) / (SPREAD * sx) + .5, (p[1] - my) / (SPREAD * sy) + .5])),
     w,
     h,
   };
@@ -110,7 +120,7 @@ for (const [key, variants] of Object.entries(DIGIT_VARIANTS)) {
     const base = normalize(realStrokes(variant)).s;
     for (const mirror of variant.mirror === false ? [false] : [false, true]) {
       const s = base.map(t => t.map(p => [mirror ? 1 - p[0] : p[0], p[1]]));
-      templates.push({ digit: Number(key), mirror, taught: variant.taught !== false, s, cloud: cloud(s), length: inkLength(s) });
+      templates.push({ digit: Number(key), mirror, taught: variant.taught !== false, variant, s, cloud: cloud(s) });
     }
   }
 }
@@ -124,11 +134,61 @@ function followsTemplate(s, template) {
     && dist(stroke.at(-1), template[i].at(-1)) < L.maxEndError);
 }
 
+const box = stroke => {
+  const xs = stroke.map(p => p[0]);
+  const ys = stroke.map(p => p[1]);
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+};
+
+/** Twice the signed area enclosed by a stroke; positive when drawn clockwise on screen. */
+const turning = stroke => stroke.reduce((sum, p, i) => {
+  const q = stroke[(i + 1) % stroke.length];
+  return sum + p[0] * q[1] - q[0] * p[1];
+}, 0);
+
+/**
+ * Stroke order rules for the digits the game teaches. They describe what matters
+ * (where to start, which stroke comes first, which way it runs) instead of comparing
+ * with one exact shape, so that every handwriting can pass.
+ * `s` is the drawing with y scaled so that 0 is its top and 1 its bottom.
+ */
+const WRITING_RULES = {
+  // 1: down and around the belly. 2: the bar on top, left to right.
+  5(s) {
+    if (s.length !== 2) return false;
+    const [main, bar] = s;
+    const b = box(bar);
+    return main[0][1] < .3                                // starts at the top
+      && main.at(-1)[1] > .6                              // ends at the bottom
+      && b.bottom < .35                                   // the bar sits on top ...
+      && b.right - b.left > 2 * (b.bottom - b.top)        // ... is flat ...
+      && bar.at(-1)[0] > bar[0][0];                       // ... and runs to the right
+  },
+  // one stroke from the top, down the left side, closing the belly to the right
+  6(s) {
+    if (s.length !== 1) return false;
+    const [stroke] = s;
+    return stroke[0][1] < .3                              // starts at the top
+      && stroke.at(-1)[1] > .35                           // ends in the belly
+      && turning(stroke) < 0;                             // swings to the left first
+  },
+};
+
+function isProper(digit, s) {
+  if (WRITING_RULES[digit]) {
+    const b = box(s.flat());
+    const height = b.bottom - b.top || 1;
+    return WRITING_RULES[digit](s.map(stroke => stroke.map(p => [p[0], (p[1] - b.top) / height])));
+  }
+  return templates.some(t => t.digit === digit && !t.mirror && t.taught && followsTemplate(s, t.s));
+}
+
 /**
  * Classify a drawing given in pixel coordinates.
  *
- * `expected` is the digit the game asks for. It gets the benefit of the doubt when
- * it fits almost as well as the best match.
+ * `expected` is the digit the game asks for. Handwriting varies a lot, so the game
+ * decides in favour of the child: the expected digit wins unless another digit or
+ * its mirror image fits clearly better.
  *
  * Returns one of
  *   { kind: 'small' }    nothing usable drawn (too small or too flat)
@@ -136,7 +196,7 @@ function followsTemplate(s, template) {
  *   { kind: 'mirror', digit, proper: false, error }  mirror-inverted digit
  *   { kind: 'digit',  digit, proper, error }         proper: taught stroke order was used
  */
-export function recognize(strokes, expected) {
+export function recognize(strokes, expected, list = templates) {
   const L = LIMITS;
   const clean = strokes.filter(s => s.length > 1 && strokeLength(s) > L.minStrokeLength);
   if (!clean.length) return { kind: 'small' };
@@ -145,28 +205,30 @@ export function recognize(strokes, expected) {
   if (h < L.minHeight || w / h > L.maxAspect) return { kind: 'small' };
 
   const ink = cloud(s);
-  const length = inkLength(s);
-  const fitsLength = t => length / t.length >= L.minLengthRatio && length / t.length <= L.maxLengthRatio;
-  const ranked = templates
-    .map(t => ({ t, error: cloudDistance(ink, t.cloud) }))
+  const ranked = list
+    .map(t => ({ digit: t.digit, mirror: t.mirror, error: cloudDistance(ink, t.cloud) }))
     .sort((a, b) => a.error - b.error);
+  const none = { error: Infinity };
+  const digit = (r, proper = isProper(r.digit, s)) => ({ kind: 'digit', digit: r.digit, proper, error: r.error });
+  const mirrored = r => ({ kind: 'mirror', digit: r.digit, proper: false, error: r.error });
 
-  let best = ranked[0];
-  // (a mirrored digit stays mirrored: that is exactly what we want to catch)
-  if (expected !== undefined && best.t.digit !== expected) {
-    const wanted = ranked.find(r => r.t.digit === expected && !r.t.mirror && fitsLength(r.t));
-    if (wanted && wanted.error <= L.maxShapeError && wanted.error - best.error < L.expectedMargin) best = wanted;
-  }
-  if (best.error > L.maxShapeError) return { kind: 'unclear' };
-  if (!fitsLength(best.t)) return { kind: 'unclear' };
-
-  const digit = best.t.digit;
-  if (best.t.mirror) {
-    const normal = ranked.find(r => r.t.digit === digit && !r.t.mirror);
-    if (normal.error - best.error < L.minMirrorMargin) return { kind: 'unclear' };
-    return { kind: 'mirror', digit, proper: false, error: best.error };
+  if (expected === undefined) {
+    const best = ranked[0];
+    if (best.error > L.maxShapeError) return { kind: 'unclear' };
+    if (!best.mirror) return digit(best);
+    const normal = ranked.find(r => r.digit === best.digit && !r.mirror);
+    return normal.error - best.error < L.minMirrorMargin ? { kind: 'unclear' } : mirrored(best);
   }
 
-  const proper = templates.some(t => t.digit === digit && !t.mirror && t.taught && followsTemplate(s, t.s));
-  return { kind: 'digit', digit, proper, error: best.error };
+  const wanted = ranked.find(r => r.digit === expected && !r.mirror) ?? none;
+  const flipped = ranked.find(r => r.digit === expected && r.mirror) ?? none;
+  const other = ranked.find(r => r.digit !== expected) ?? none;
+  const isMirrored = flipped.error < wanted.error - L.minMirrorMargin;
+  const bestWanted = isMirrored ? flipped : wanted;
+
+  if (bestWanted.error <= L.maxShapeError && bestWanted.error <= other.error + L.expectedMargin) {
+    return isMirrored ? mirrored(flipped) : digit(wanted);
+  }
+  if (!other.mirror && other.error <= L.maxShapeError) return digit(other);
+  return { kind: 'unclear' };
 }
