@@ -107,3 +107,15 @@ test('resetProgress keeps the settings', () => {
   assert.equal(state.settings.sound, false);
   assert.deepEqual([state.games, state.best, state.album, state.digits, state.recent], [0, 0, {}, {}, {}]);
 });
+
+test('an unfinished game can be continued, a broken or old one is ignored', () => {
+  const KEY = 'fisch-zahlen-detektiv-v1';
+  const game = { sequence: [5, 6, 5], round: 1, score: 10, time: Date.now() };
+  const load = saved => store.load(fakeStorage({ [KEY]: JSON.stringify({ game: saved }) })).game;
+  assert.deepEqual(load(game), game);
+  assert.deepEqual(load({ ...game, round: 3 }).round, 3, 'all rounds done, but the end was not shown yet');
+  for (const broken of [
+    undefined, 'x', { ...game, sequence: [] }, { ...game, sequence: [5, 12] }, { ...game, round: 4 }, { ...game, round: -1 },
+    { ...game, round: .5 }, { ...game, score: '10' }, { ...game, time: undefined }, { ...game, time: Date.now() - 13 * 3600e3 },
+  ]) assert.equal(load(broken), null, JSON.stringify(broken));
+});

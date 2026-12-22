@@ -7,6 +7,7 @@ const SAMPLES_KEY = 'fisch-zahlen-detektiv-samples-v1';
 export const LEVELS = ['trace', 'write', 'pro'];
 export const OUTCOMES = ['proper', 'shape', 'mirror', 'wrong', 'unclear'];
 export const DEFAULT_DIGITS = [5, 6];
+const RESUME = 12 * 3600e3;     // ms an unfinished game can be continued
 const RECENT = 20;      // attempts per digit that count for "how is it going lately"
 const MAX_SAMPLES = 50;
 
@@ -17,10 +18,15 @@ const defaults = () => ({
   digits: {},   // digit -> { proper, shape, mirror, wrong, unclear }, all time
   recent: {},   // digit -> the last outcomes, newest last
   album: {},    // species name -> times caught
+  game: null,   // unfinished game: { sequence, round, score, time }
 });
 
 const isDigitList = list => Array.isArray(list) && list.length > 0
   && list.every(d => Number.isInteger(d) && d >= 0 && d <= 9);
+
+const isGame = game => isDigitList(game?.sequence) && Number.isInteger(game.round)
+  && game.round >= 0 && game.round <= game.sequence.length
+  && Number.isFinite(game.score) && Math.abs(Date.now() - game.time) < RESUME;
 
 export function load(storage) {
   const state = defaults();
@@ -35,6 +41,7 @@ export function load(storage) {
     for (const key of ['digits', 'recent', 'album']) {
       if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key])) state[key] = saved[key];
     }
+    if (isGame(saved.game)) state.game = saved.game;
   } catch {
     // unreadable or blocked storage: start fresh
   }

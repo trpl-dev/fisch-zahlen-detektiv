@@ -75,18 +75,22 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
 3. Strukturprüfung (`STRUCTURE`, über `loops()`): Eine 6 hat genau eine geschlossene Schlaufe
    unten und keine oben, eine 5 hat keine und
    den Abstrich links (sonst ist es eine 3 mit geradem Dach), eine 8 zwei usw. Eine offene 4 hat
-   keine Schlaufe; sie fällt durch, weil sie oben offen ist wie ein Becher (`isCup`) und unten nur
-   ein Strich steht (`hasWideFoot`). Das trennt 5 und 6 voneinander und
+   keine Schlaufe; sie fällt durch, weil sie oben offen ist wie ein Becher (`isCup`, bei der 5
+   ohne das Dach geprüft: Es darf neben dem Abstrich hängen). Dazu der Blick von der Seite
+   (`sideView`, `opensLikeFive`): Eine 5 ist wie ein S unten links und oben rechts offen, eine 3
+   oben links, eine 0 oder 8 nirgends. Das trennt 5 und 6 voneinander und
    von 4, 8, 9, 0 – die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
    „Andere Ziffer“ wird nur gemeldet, wenn sie besser passt als die gefragte. Eine offene 6 ist
    unklar – „Zähle noch einmal!“ wäre dort der falsche Hinweis.
 4. `proper` über Regeln je Ziffer (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
    kommt, in welche Richtung er läuft – nicht über den Vergleich mit einer exakten Form.
+   Kurzes Absetzen und Nachbessern zählen nicht als eigene Striche (`meantStrokes`).
 
 **Beide Richtungen zählen.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
 zu nennen frustriert das Kind; eine andere Ziffer (etwa eine 4 statt der 6) durchzuwinken macht
 das Üben wertlos. Beides ist schon passiert und liegt als Test in `tests/fixtures/`
-(`eckige-5.json`: muss durchgehen, `keine-5.json`, `keine-6.json`: dürfen nicht). Nachsicht gehört in die
+(`eckige-5.json`, `kinder-varianten.json`: müssen durchgehen, `keine-5.json`, `keine-6.json`,
+`andere-formen.json`: dürfen nicht). Nachsicht gehört in die
 Formähnlichkeit (`expectedMargin`), Strenge in die Struktur (`STRUCTURE`) – nicht umgekehrt.
 
 Vorlagen stehen in `DIGIT_VARIANTS` (`js/templates.js`). Für 5 und 6 gibt es zusätzlich viele
@@ -95,7 +99,7 @@ anderen Ziffern dienen nur als Gegenbeispiele. Die erste Variante einer Ziffer i
 Schreibhilfe zeigt. Schwellwerte stehen in `LIMITS` (`js/recognizer.js`).
 
 **Wenn etwas falsch bewertet wird:** Das Spiel merkt sich die letzten 50 Versuche auf dem Gerät.
-Im Elternbereich lässt sich der letzte Versuch als „falsch bewertet“ markieren und alles als
+Im Elternbereich lässt sich einer der letzten acht Versuche als „falsch bewertet“ markieren und alles als
 Datei speichern oder teilen (`toFixtures` in `js/store.js`). Die Datei nach `tests/fixtures/`
 legen: Unmarkierte Proben sichern das heutige Urteil ab, markierte verlangen das Gegenteil –
 der Test schlägt dann fehl, bis die Erkennung angepasst ist (meist durch eine weitere Variante
@@ -128,6 +132,12 @@ Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js
   `preventDefault()`, damit die Seite beim Schreiben nicht scrollt. Die Pointer-Handler sind nur
   für Maus und Stift und ignorieren `pointerType === 'touch'`. Nicht auf reine Pointer Events
   „vereinfachen“, ohne auf einem echten iPad zu testen.
+- **Handballen:** Von mehreren Berührungen schreibt die, die sich zuerst wirklich bewegt
+  (`WRITING_FROM`, `takeOver()`); ein Stift gewinnt immer. Striche aus Pointer-Events bleiben außen vor.
+- **Laufende Partie:** `state.game` merkt sich den Stand, weil iOS Seiten im Hintergrund verwirft.
+  Einstellungen ändern nur die restlichen Runden (`applySettings()`), nie Punkte.
+- **Bewegte Tinte:** `moveInk()` verschiebt den Canvas per `transform`. Vor jedem Ausmessen des
+  Canvas muss `inkMove.cancel()` laufen, sonst stimmen Größe und Koordinaten nicht.
 - **Töne und Sprache** brauchen auf iOS eine Berührung als Auslöser; deshalb gibt es sie nur als
   Reaktion auf Knöpfe. Der Stummschalter des Geräts lässt sich nicht abfragen; dafür gibt es
   „Ton testen“ im Elternbereich.

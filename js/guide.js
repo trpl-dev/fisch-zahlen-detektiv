@@ -63,7 +63,7 @@ export function guideMarkup(digit) {
 }
 
 /**
- * Show a pen writing the digit into the SVG group. Returns a function that stops it.
+ * Show a pen writing the digit into the SVG group, three times. Returns a function that stops it.
  * Without motion (prefers-reduced-motion) nothing is animated.
  */
 export function playGuide(group, digit) {
@@ -71,6 +71,8 @@ export function playGuide(group, digit) {
   const NS = 'http://www.w3.org/2000/svg';
   const SPEED = 240;    // viewBox units per second
   const PAUSE = 350;    // ms before each stroke
+  const REST = 1500;    // ms between two demonstrations
+  const TIMES = 3;
 
   let time = 0;
   const strokes = guideStrokes(digit).strokes.map(stroke => {
@@ -98,7 +100,7 @@ export function playGuide(group, digit) {
   const begin = performance.now();
   const tick = now => {
     if (stopped) return;
-    const elapsed = now - begin;
+    const elapsed = (now - begin) % (time + REST);
     let current = strokes[0];
     for (const s of strokes) {
       const done = Math.max(0, Math.min(1, (elapsed - s.start) / s.duration));
@@ -108,7 +110,7 @@ export function playGuide(group, digit) {
     }
     pen.setAttribute('cx', fmt(current.points[current.upTo][0]));
     pen.setAttribute('cy', fmt(current.points[current.upTo][1]));
-    if (elapsed < time + 400) frame = requestAnimationFrame(tick);
+    if (now - begin < TIMES * (time + REST) - REST + 400) frame = requestAnimationFrame(tick);
     else stop();
   };
   frame = requestAnimationFrame(tick);

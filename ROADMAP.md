@@ -15,14 +15,22 @@ Code geben („Setze Punkt 2 der Roadmap um“).
    Schriftproben, „Zum Home-Bildschirm“ und Offline-Start sind nur in Chromium getestet.
 4. **Seltene Fische.** Das Album füllt sich mit je einem Fisch pro Stern. Denkbar: Arten, die es
    nur bei drei Sternen gibt, oder ein zweites Album.
-5. **Elternbereich schützen.** Ein Kind kann ihn aufklappen und Einstellungen ändern oder den
-   Fortschritt löschen (dafür gibt es nur eine Rückfrage).
-
-6. **Handballen.** Berührt der Handballen das Schreibfeld vor dem Finger, blockiert er das
-   Schreiben. Ein erster Entwurf verschob das Problem nur; das braucht Versuche am echten Gerät.
+5. **Elternbereich schützen.** Ein Kind kann ihn aufklappen und Einstellungen ändern. Die Partie
+   läuft dann weiter, und Löschen verlangt eine Rechenaufgabe.
+6. **Handballen am echten iPad prüfen.** Wer zuerst wirklich zieht, schreibt; ein ruhender
+   Handballen stört nicht mehr. Getestet ist das nur mit nachgestellten Berührungen, nicht mit
+   echter Hand und Apple Pencil.
 
 ## Erledigt
 
+- Erkennung: runde 3, offene 0/8/9, 1 mit Fuß und Buchstaben sind keine 5, offene 8 keine 6;
+  5 mit abgesetztem Dach oder kurzem Bauch gilt; Absetzen und Nachbessern kosten keine Punkte
+- Eine unterbrochene Partie geht nach dem Neuladen weiter; andere Stufe oder Ziffern lassen
+  Runden und Punkte stehen
+- Hinweise ohne Lesen: gespiegelte Ziffer klappt um, zu kleine wächst, der Stift liegt über der
+  alten Tinte und zeigt es dreimal
+- Nie viermal dieselbe Ziffer oder zweimal dieselbe Anordnung hintereinander
+- Elternbereich: „zuletzt x von y richtig“, die letzten acht Versuche einzeln beanstanden
 - Version neben „Für Eltern“, „Neue Version“, vollständige Updates, Start bei schlechtem Netz
 - Doppeltipp überspringt nichts mehr, → bewertet einen fertigen zweiten Versuch, kleine Tinte
   wird ersetzt; nach falschem Zählen zeigen sich die Fische nacheinander

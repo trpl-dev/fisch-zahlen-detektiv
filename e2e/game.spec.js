@@ -26,6 +26,28 @@ async function write(page, digit, options) {
   }
 }
 
+/** Play touch events on the pad: [type, identifier, x, y, touchType?] with x and y relative to it. */
+const touches = (page, events) => page.evaluate(events => {
+  const canvas = document.getElementById('ink');
+  const pad = document.getElementById('pad');   // the canvas itself may be moving
+  const box = { left: pad.getBoundingClientRect().left + pad.clientLeft, top: pad.getBoundingClientRect().top + pad.clientTop };
+  for (const [type, identifier, x, y, touchType] of events) {
+    // plain events with the fields the game reads: WebKit has no Touch constructor
+    const touch = { identifier, target: canvas, clientX: box.left + x, clientY: box.top + y, touchType };
+    canvas.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { changedTouches: [touch] }));
+  }
+}, events);
+
+/** A digit as touch events, one list per stroke. */
+async function touchStrokes(page, digit, id = 1, touchType) {
+  const strokes = await padStrokes(page, digit);
+  const box = await page.locator('#ink').boundingBox();
+  return strokes.map(stroke => {
+    const at = ([x, y]) => [x - box.x, y - box.y, touchType];
+    return [['touchstart', id, ...at(stroke[0])], ...stroke.slice(1).map(p => ['touchmove', id, ...at(p)]), ['touchend', id, ...at(stroke.at(-1))]];
+  });
+}
+
 const fishInPond = page => page.locator('#pond .fish').count();
 const check = page => page.getByRole('button', { name: 'Prüfen' }).click();
 const next = page => page.getByRole('button', { name: 'Weiter' }).click();
@@ -235,22 +257,190 @@ test('a tiny scribble is not counted as an attempt and is replaced by the next o
   await expect(page.locator('#message')).toHaveText('Super! +10');
 });
 
+// a resting hand: it touches the pad and only trembles
+const PALM = { down: ['touchstart', 9, 300, 150], tremble: ['touchmove', 9, 303, 152], up: ['touchend', 9, 303, 152] };
+const withPalm = {
+  'before the finger': strokes => [PALM.down, ...strokes.flatMap(s => [s[0], PALM.tremble, ...s.slice(1)]), PALM.up],
+  'before the finger, leaving first': ([first, ...rest]) => [PALM.down, first[0], PALM.up, ...first.slice(1), ...rest.flat()],
+  'in the middle of a stroke': ([first, ...rest]) => [...first.slice(0, 5), PALM.down, PALM.tremble, ...first.slice(5), ...rest.flat(), PALM.up],
+  'and stays while checking': strokes => [...strokes.flat(), PALM.down, PALM.tremble],
+};
+for (const [when, events] of Object.entries(withPalm)) {
+  test(`a hand resting on the pad does not disturb: ${when}`, async ({ page }) => {
+    const digit = await fishInPond(page);
+    await touches(page, events(await touchStrokes(page, digit)));
+    await check(page);
+    await expect(page.locator('#message')).toHaveText('Super! +10');
+  });
+}
+
+test('the pen of the guide makes way for a finger next to a resting hand', async ({ page }) => {
+  const digit = await fishInPond(page);
+  const [first] = await touchStrokes(page, digit);
+  await touches(page, [PALM.down]);
+  await page.getByRole('button', { name: 'Schreibhilfe' }).click();
+  await expect(page.locator('#guideDigit .pen')).toBeAttached();
+  await touches(page, first.slice(0, 12));
+  await expect(page.locator('#guideDigit .pen')).toHaveCount(0);
+});
+
+test('a stylus writes although a hand rests on the pad', async ({ page }) => {
+  const digit = await fishInPond(page);
+  const strokes = await touchStrokes(page, digit, 2, 'stylus');
+  await touches(page, [PALM.down, ...strokes.flat(), PALM.up]);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+});
+
+test('a pen that sends pointer and touch events writes each stroke once', async ({ page }) => {
+  const digit = await fishInPond(page);
+  const strokes = await touchStrokes(page, digit, 2, 'stylus');
+  const mouse = await padStrokes(page, digit);
+  for (const [i, stroke] of mouse.entries()) {
+    await page.mouse.move(...stroke[0]);
+    await page.mouse.down();
+    await touches(page, [strokes[i][0]]);
+    for (const [k, point] of stroke.slice(1).entries()) {
+      await page.mouse.move(...point);
+      await touches(page, [strokes[i][k + 1]]);
+    }
+    await page.mouse.up();
+    await touches(page, [strokes[i].at(-1)]);
+  }
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+});
+
+test('the guide shows on top of judged ink and its pen makes way for the child', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit, { reverse: true });
+  await check(page);
+  await expect(page.locator('#pad')).toHaveClass(/stale/);
+  await expect(page.locator('#guideDigit .pen')).toBeAttached();
+  await write(page, digit);
+  await expect(page.locator('#pad')).not.toHaveClass(/stale/);
+  await expect(page.locator('#guideDigit .pen')).toHaveCount(0);
+  await expect(page.locator('#guideDigit path').first()).toBeAttached();
+});
+
+test('a mirrored digit turns over; writing meanwhile lands where the finger is', async ({ page }) => {
+  const digit = await fishInPond(page);
+  const strokes = await touchStrokes(page, digit);
+  await write(page, digit, { mirror: true });
+  await check(page);
+  const moving = () => page.evaluate(() => document.getElementById('ink').getAnimations().length);
+  expect(await moving()).toBe(1);
+  await page.waitForTimeout(1300);
+  await touches(page, strokes.flat());
+  expect(await moving()).toBe(0);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +8');
+});
+
+test('after a mirrored digit at the side the whole pad still takes ink', async ({ page }) => {
+  const digit = await fishInPond(page);
+  const box = await page.locator('#pad').boundingBox();
+  const line = async x => {
+    await page.mouse.move(x, box.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + 90, { steps: 4 });
+    await page.mouse.up();
+  };
+  for (const stroke of await padStrokes(page, digit, { mirror: true })) {
+    await page.mouse.move(stroke[0][0] + box.width / 5, stroke[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of stroke.slice(1)) await page.mouse.move(x + box.width / 5, y);
+    await page.mouse.up();
+  }
+  await check(page);
+  await expect(page.locator('#message')).toContainText('Spiegelverkehrt');
+  await page.waitForTimeout(1300);
+  // the canvas has moved; the finger lands beside it
+  await line(box.x + 15);
+  await expect(page.locator('#pad')).not.toHaveClass(/stale/);
+  await page.getByRole('button', { name: 'Löschen' }).click();
+  await write(page, digit);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +8');
+});
+
+test('a reload goes on with the same game', async ({ page }) => {
+  await write(page, await fishInPond(page));
+  await check(page);
+  await next(page);
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+  const digit = await fishInPond(page);
+  await page.reload();
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+  await expect(page.locator('#score')).toHaveText('10');
+  expect(await fishInPond(page)).toBe(digit);
+  // a round that was solved is not played again
+  await write(page, digit);
+  await check(page);
+  await expect(page.locator('#score')).toHaveText('20');
+  await page.reload();
+  await expect(page.locator('#round')).toHaveText('3 / 10');
+  await expect(page.locator('#score')).toHaveText('20');
+});
+
+test('another level or digit keeps the points and the finished rounds', async ({ page }) => {
+  await write(page, await fishInPond(page));
+  await check(page);
+  await page.locator('#parents summary').click();
+  await page.getByLabel(/Nachspuren/).check();
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+  await expect(page.locator('#score')).toHaveText('10');
+  await page.getByLabel('6', { exact: true }).uncheck();
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+  expect(await fishInPond(page)).toBe(5);
+});
+
+test('deleting the progress asks a question a child cannot answer', async ({ page }) => {
+  await write(page, await fishInPond(page));
+  await check(page);
+  await page.locator('#parents summary').click();
+  await expect(page.locator('#statsSummary')).toContainText('zuletzt 1 von 1 richtig');
+  const answers = ['', '56'];
+  page.on('dialog', dialog => dialog.accept(answers.shift()));
+  await page.getByRole('button', { name: 'Fortschritt löschen' }).click();
+  await expect(page.locator('#statsSummary')).toContainText('zuletzt 1 von 1 richtig');
+  await page.getByRole('button', { name: 'Fortschritt löschen' }).click();
+  await expect(page.locator('#statsSummary')).not.toContainText('zuletzt');
+});
+
+test('a parent can dispute an earlier attempt', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit, { mirror: true });
+  await check(page);
+  await write(page, digit);
+  await check(page);
+  await page.locator('#parents summary').click();
+  await expect(page.locator('#lastSample')).toContainText('Letzter Versuch');
+  await page.getByRole('button', { name: 'Versuch 1' }).click();
+  await expect(page.locator('#lastSample')).toContainText('Früherer Versuch');
+  await expect(page.locator('#lastSample')).toContainText('als gespiegelt gewertet');
+  await page.getByRole('button', { name: 'Das war falsch bewertet' }).click();
+  const disputed = await page.evaluate(() => JSON.parse(localStorage.getItem('fisch-zahlen-detektiv-samples-v1')).map(s => !!s.disputed));
+  expect(disputed).toEqual([true, false]);
+});
+
+for (const [width, height] of [[852, 340], [667, 331]]) {
+  test(`the end screen fits a phone held sideways at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      const key = 'fisch-zahlen-detektiv-v1';
+      const state = JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key, JSON.stringify({ ...state, game: { ...state.game, round: 10, score: 100 } }));
+    });
+    await page.reload();
+    await expect(page.locator('#finalText')).toHaveText('100 / 100 🏆');
+    await expect(page.locator('#restartBtn')).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test('writing with a finger works (touch events)', async ({ page }) => {
   const digit = await fishInPond(page);
-  const strokes = await padStrokes(page, digit);
-  await page.evaluate(strokes => {
-    const canvas = document.getElementById('ink');
-    const fire = (type, [clientX, clientY]) => {
-      // plain events with the fields the game reads: WebKit has no Touch constructor
-      const touch = { identifier: 1, target: canvas, clientX, clientY };
-      canvas.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { changedTouches: [touch] }));
-    };
-    for (const stroke of strokes) {
-      fire('touchstart', stroke[0]);
-      for (const point of stroke.slice(1)) fire('touchmove', point);
-      fire('touchend', stroke.at(-1));
-    }
-  }, strokes);
+  await touches(page, (await touchStrokes(page, digit)).flat());
   await check(page);
   await expect(page.locator('#message')).toHaveText('Super! +10');
 });

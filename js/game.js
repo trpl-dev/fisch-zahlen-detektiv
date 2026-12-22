@@ -11,6 +11,8 @@ const ROUNDS = 10;
 const POINTS = { proper: 10, properWithHelp: 8, shapeOnly: 6 };
 const CAP_AFTER_ATTEMPTS = 2;   // from this many failed attempts on, at most POINTS.shapeOnly
 const SKIP_AFTER_ATTEMPTS = 3;
+const WRITING_FROM = 12;        // px a touch has to move to be writing; a resting palm does not
+const SHOWN_SAMPLES = 8;        // attempts a parent can pick from
 const NEXT_DELAY = 400;         // ms before → reacts; it appears where ✓ was just tapped
 const INKS = {
   light: { ink: '#164b62', stale: '#b7c8cb' },   // on a light pad
@@ -19,6 +21,7 @@ const INKS = {
 
 const $ = id => document.getElementById(id);
 const canvas = $('ink');
+const pad = $('pad');
 const ctx = canvas.getContext('2d');
 // Reading localStorage throws when the browser blocks it; the game then plays without saving.
 let storage = null;
@@ -31,6 +34,7 @@ const samples = store.loadSamples(storage);
 let strokes = [];
 let active = null;      // stroke currently being drawn
 let activeId = null;    // pointer id (number) or 'touch<identifier>' of that stroke
+let waiting = [];       // other touches that may turn out to be the writing one: { id, points }
 let stale = false;      // ink of a judged attempt: shown pale, replaced by the next stroke
 let inks = INKS.light;
 let size = { w: 0, h: 0 };
@@ -46,6 +50,9 @@ let passable = false;   // the child may move on although the round is still ope
 let roundPoints = 0;    // points already given in this round
 let stopGuide = () => {};
 let nextTimer = 0;
+let lastLayout = '';
+let pickedAttempt = null;   // sample picked in the parents' area; otherwise the last one
+let inkMove = null;     // running animation of moveInk()
 let updateReady = false;    // a newer version is on the server
 let counting = [];      // running animations of countAlong()
 
@@ -69,6 +76,7 @@ function refreshInk() {
 // ---------------------------------------------------------------- drawing pad
 
 function resize() {
+  inkMove?.cancel();    // it would change the measured size
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   if (size.w === r.width && size.h === r.height) return;
@@ -89,6 +97,7 @@ function resize() {
 }
 
 function draw() {
+  $('pad').classList.toggle('stale', stale);   // puts the guide on top of judged ink
   ctx.clearRect(0, 0, size.w, size.h);
   ctx.strokeStyle = ctx.fillStyle = stale ? inks.stale : inks.ink;
   ctx.lineWidth = 7;
@@ -118,6 +127,8 @@ function point(e) {
 
 function beginInput(id, p) {
   if (locked || active !== null) return;
+  stopGuide();          // the pen makes way for the child
+  inkMove?.cancel();    // before point(): it moves the canvas
   if (stale) {
     // a new attempt replaces the one that was judged
     strokes = [];
@@ -145,8 +156,35 @@ function finishInput(id, p) {
   activeId = null;
 }
 
+// The hand often rests on the pad before the finger or pen touches it. So among several
+// touches the first one that really moves is the writing one. Strokes from pointer events
+// (mouse, pen; numeric id) are left alone.
+const resting = points => points.every(p => dist(p, points[0]) < WRITING_FROM);
+
+function takeOver(other) {
+  stopGuide();
+  if (active) strokes.pop();
+  activeId = other.id;
+  active = other.points;
+  strokes.push(active);
+  waiting = waiting.filter(w => w !== other);
+  draw();
+}
+
+/** A palm that rests on the pad must not block the buttons. */
+function dropResting() {
+  if (!active || typeof activeId === 'number' || !resting(active)) return;
+  strokes.pop();
+  active = null;
+  activeId = null;
+  waiting = [];
+  draw();
+}
+
 function clear() {
-  if (typeof activeId === 'number' && canvas.hasPointerCapture(activeId)) canvas.releasePointerCapture(activeId);
+  inkMove?.cancel();
+  waiting = [];
+  if (typeof activeId === 'number' && pad.hasPointerCapture(activeId)) pad.releasePointerCapture(activeId);
   strokes = [];
   active = null;
   activeId = null;
@@ -155,42 +193,61 @@ function clear() {
 }
 
 // Native touch events deliberately prevent browser scrolling, including iOS Safari.
+// The pad listens, not the canvas: moveInk() moves that one away from under the finger.
 // Touch is handled here only; the pointer handlers below ignore pointerType 'touch'.
-canvas.addEventListener('touchstart', e => {
+pad.addEventListener('touchstart', e => {
   if (e.cancelable) e.preventDefault();
-  if (active === null) {
-    const t = e.changedTouches[0];
-    beginInput('touch' + t.identifier, t);
+  for (const t of e.changedTouches) {
+    const id = 'touch' + t.identifier;
+    if (active === null) beginInput(id, t);
+    else if (typeof activeId === 'number') continue;
+    else if (t.touchType === 'stylus') takeOver({ id, points: [point(t)] });
+    else if (resting(active)) waiting.push({ id, points: [point(t)] });
   }
 }, { passive: false });
-canvas.addEventListener('touchmove', e => {
+pad.addEventListener('touchmove', e => {
   if (e.cancelable) e.preventDefault();
-  for (const t of e.changedTouches) moveInput('touch' + t.identifier, t);
+  for (const t of e.changedTouches) {
+    const id = 'touch' + t.identifier;
+    moveInput(id, t);
+    const other = waiting.find(w => w.id === id);
+    if (other) {
+      other.points.push(point(t));
+      if (!resting(other.points)) takeOver(other);
+    }
+    if (active && !resting(active)) waiting = [];
+  }
 }, { passive: false });
-canvas.addEventListener('touchend', e => {
+function endTouch(id, t) {
+  waiting = waiting.filter(w => w.id !== id);
+  // the palm leaves first: carry on with the finger
+  if (activeId === id && waiting.length && resting(active)) takeOver(waiting[0]);
+  else finishInput(id, t);
+}
+pad.addEventListener('touchend', e => {
   if (e.cancelable) e.preventDefault();
-  for (const t of e.changedTouches) finishInput('touch' + t.identifier, t);
+  for (const t of e.changedTouches) endTouch('touch' + t.identifier, t);
 }, { passive: false });
-canvas.addEventListener('touchcancel', e => {
-  for (const t of e.changedTouches) finishInput('touch' + t.identifier);
+pad.addEventListener('touchcancel', e => {
+  for (const t of e.changedTouches) endTouch('touch' + t.identifier);
 }, { passive: false });
 
 // Mouse and pen
-canvas.addEventListener('pointerdown', e => {
+pad.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' || e.button > 0 || locked || active !== null) return;
   e.preventDefault();
   beginInput(e.pointerId, e);
-  try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+  try { pad.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
 }, { passive: false });
-canvas.addEventListener('pointermove', e => {
+pad.addEventListener('pointermove', e => {
   if (activeId !== e.pointerId) return;
   e.preventDefault();
   const events = e.getCoalescedEvents?.();
   for (const p of (events?.length ? events : [e])) moveInput(e.pointerId, p);
 }, { passive: false });
-canvas.addEventListener('pointerup', e => finishInput(e.pointerId, e));
-canvas.addEventListener('pointercancel', e => finishInput(e.pointerId));
-canvas.addEventListener('lostpointercapture', e => finishInput(e.pointerId));
+pad.addEventListener('pointerup', e => finishInput(e.pointerId, e));
+pad.addEventListener('pointercancel', e => finishInput(e.pointerId));
+pad.addEventListener('lostpointercapture', e => finishInput(e.pointerId));
 
 // ------------------------------------------------------------------------- UI
 
@@ -247,7 +304,11 @@ function fillPond(count) {
   // one or two species per round
   const pool = shuffle([...fishData]).slice(0, Math.random() < .5 ? 1 : 2);
   const fish = shuffle(Array.from({ length: count }, (_, i) => pool[i % pool.length]));
-  const { width, positions } = arrange(count);
+  // not the same picture twice in a row
+  let layout = arrange(count);
+  for (let tries = 0; tries < 20 && layout.kind === lastLayout; tries++) layout = arrange(count);
+  lastLayout = layout.kind;
+  const { width, positions } = layout;
   const pond = $('pond');
   pond.classList.remove('happy');
   pond.innerHTML = PLANTS + BUBBLES + positions.map((p, i) =>
@@ -265,15 +326,59 @@ function countAlong() {
     fish.animate([{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], { duration: 600, delay: 700 + i * 700 }));
 }
 
+/** Act a hint out with the child's own ink: it grows, or turns over onto the guide. */
+function moveInk(hint) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const xs = strokes.flat().map(p => p[0]);
+  const ys = strokes.flat().map(p => p[1]);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  if (hint === 'mirror') {
+    const shift = (left + right) / 2 - size.w / 2;
+    inkMove = canvas.animate([{ transform: 'none' }, { transform: `translateX(${shift}px) scaleX(-1)` }],
+      { duration: 700, delay: 500, easing: 'ease-in-out', fill: 'forwards' });
+    return;
+  }
+  const k = Math.min(4, size.h * .7 / (bottom - top + 7), size.w * .8 / (right - left + 7));
+  const big = `translate(${(size.w - left - right) / 2 * k}px, ${(size.h - top - bottom) / 2 * k}px) scale(${k})`;
+  inkMove = canvas.animate([{ transform: 'none' }, { transform: big, offset: .4 }, { transform: big, offset: .75 }, { transform: 'none' }],
+    { duration: 2000, delay: 200, easing: 'ease-in-out' });
+}
+
 // ------------------------------------------------------------------ game flow
 
-function start() {
-  round = 0;
-  score = 0;
-  sequence = makeSequence(settings.digits, state.recent, ROUNDS);
-  $('score').textContent = 0;
+/** Start a new game, or go on with a saved one (iOS drops pages in the background). */
+function start(saved) {
+  sequence = saved?.sequence ?? makeSequence(settings.digits, state.recent, ROUNDS);
+  round = saved?.round ?? 0;
+  score = saved?.score ?? 0;
+  $('score').textContent = score;
+  if (round >= sequence.length) {
+    finish({ quiet: true });   // no tap yet, so no sound either
+    return;
+  }
   $('finish').classList.add('hidden');
   $('play').classList.remove('hidden');
+  newRound();
+}
+
+/** Remember where the game stands. A round without points yet is played again. */
+function saveGame() {
+  state.game = { sequence, round: roundPoints ? round + 1 : round, score, time: Date.now() };
+  store.save(storage, state);
+}
+
+/** New level or digits: finished rounds and their points stay. */
+function applySettings() {
+  if (!$('finish').classList.contains('hidden')) {
+    start();
+    return;
+  }
+  if (roundPoints) round++;
+  if (round >= sequence.length) {
+    finish();
+    return;
+  }
+  sequence = [...sequence.slice(0, round), ...makeSequence(settings.digits, state.recent, sequence.length - round)];
   newRound();
 }
 
@@ -298,6 +403,7 @@ function newRound() {
   resetMessage();
   if (settings.level === 'trace') showGuide(sequence[round]);
   requestAnimationFrame(resize);
+  saveGame();
 }
 
 function outcomeOf(result, digit) {
@@ -327,6 +433,7 @@ function lockRound() {
 }
 
 function check() {
+  dropResting();
   if (locked || active !== null || stale) return;
   if (!strokes.length) {
     message(TASK);
@@ -338,6 +445,7 @@ function check() {
   if (result.kind === 'small') {
     stale = true;
     draw();
+    moveInk('small');
     message('Schreibe größer!', 'hint');
     return;
   }
@@ -350,6 +458,7 @@ function check() {
     pad: [Math.round(size.w), Math.round(size.h)],
     strokes: strokes.map(s => s.map(p => p.map(v => Math.round(v * 10) / 10))),
   });
+  pickedAttempt = null;
   store.saveSamples(storage, samples);
   if ($('parents').open) renderParents();
   const fish = `${digit} ${digit === 1 ? 'Fisch' : 'Fische'}`;
@@ -373,6 +482,8 @@ function check() {
     } else if (attempts >= CAP_AFTER_ATTEMPTS) {
       // no more points to win in this round
       lockRound();
+      stale = true;
+      draw();
       showGuide(digit);
       sound('good');
       message(gained ? `Richtig! +${gained}` : 'Richtig!', 'good', `Richtig! ${fish}!`);
@@ -392,7 +503,7 @@ function check() {
         message('Schau auf die Pfeile.', 'hint');
       }
     }
-    store.save(storage, state);
+    saveGame();
     return;
   }
 
@@ -411,6 +522,7 @@ function check() {
     offerNext('Überspringen');
   }
   if (outcome === 'wrong') countAlong();
+  if (outcome === 'mirror') moveInk('mirror');
   message({
     mirror: 'Spiegelverkehrt! Schau auf die Pfeile.',
     wrong: 'Zähle noch einmal!',
@@ -420,6 +532,7 @@ function check() {
 }
 
 function next() {
+  dropResting();
   if ((!locked && !passable) || $('nextBtn').hasAttribute('aria-disabled')) return;
   if (!locked && strokes.length && !stale) {
     // a new attempt that was not judged yet: → must not throw it away
@@ -433,10 +546,11 @@ function next() {
   newRound();
 }
 
-function finish() {
+function finish({ quiet = false } = {}) {
   const max = sequence.length * POINTS.proper;
   const stars = score >= .9 * max ? 3 : score >= .65 * max ? 2 : 1;
   const isBest = store.recordGame(state, score);
+  state.game = null;
   // one fish per star for the album
   const caught = store.catchFish(state, fishData.map(f => f.name), stars);
   store.save(storage, state);
@@ -449,13 +563,13 @@ function finish() {
   setProgress(sequence.length);
   $('finalScore').textContent = '⭐'.repeat(stars);
   $('finalScore').setAttribute('aria-label', `${stars} von 3 Sternen`);
-  $('finalText').textContent = `${score} / ${max}${isBest && state.games > 1 ? ' 🏆' : ''}`;
+  $('finalText').textContent = `${score} / ${max}${score === max || (isBest && state.games > 1) ? ' 🏆' : ''}`;
   $('album').innerHTML = fishData.map(f => {
     const count = state.album[f.name] ?? 0;
     const cls = caught.includes(f.name) ? 'new' : count ? '' : 'missing';
     return `<div class="${cls}" title="${count ? f.name : 'Noch nicht gefangen'}">${fishSVG(f, false)}${count > 1 ? `<b>${count}</b>` : ''}</div>`;
   }).join('');
-  sound('fanfare');
+  if (!quiet) sound('fanfare');
   renderParents();
 }
 
@@ -476,6 +590,8 @@ function thumbnail(sample) {
   return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" style="stroke-width:${Math.round(w / 22)}"/></svg>`;
 }
 
+const shownSample = () => (samples.includes(pickedAttempt) ? pickedAttempt : samples.at(-1));
+
 function renderParents() {
   $('digitChoice').innerHTML = Array.from({ length: 10 }, (_, d) =>
     `<label><input type="checkbox" name="digit" value="${d}"${settings.digits.includes(d) ? ' checked' : ''}>${d}</label>`).join('');
@@ -488,11 +604,15 @@ function renderParents() {
     const row = state.digits[d] ?? {};
     return `<tr><th scope="row">${d}</th>${store.OUTCOMES.map(o => `<td>${row[o] ?? 0}</td>`).join('')}</tr>`;
   }).join('');
-  $('statsSummary').textContent = `Spiele: ${state.games} · Bestwert: ${state.best}`;
+  const lately = shown.filter(d => Array.isArray(state.recent[d]) && state.recent[d].length)
+    .map(d => `${d}: zuletzt ${state.recent[d].filter(o => o === 'proper').length} von ${state.recent[d].length} richtig`);
+  $('statsSummary').textContent = [...lately, `Spiele: ${state.games}`, `Bestwert: ${state.best}`].join(' · ');
 
-  const last = samples.at(-1);
+  const last = shownSample();
+  const first = Math.max(0, samples.length - SHOWN_SAMPLES);
   $('lastSample').innerHTML = last
-    ? `${thumbnail(last)}<span>Letzter Versuch: ${last.expected} gefragt, ${OUTCOME_TEXT[last.outcome]}.</span>`
+    ? samples.slice(first).map((sample, i) => `<button data-sample="${first + i}" aria-pressed="${sample === last}" aria-label="Versuch ${first + i + 1}">${thumbnail(sample)}</button>`).join('')
+      + `<span>${last === samples.at(-1) ? 'Letzter' : 'Früherer'} Versuch: ${last.expected} gefragt, ${OUTCOME_TEXT[last.outcome]}.</span>`
     : '<span>Noch kein Versuch.</span>';
   $('disputeBtn').disabled = !last;
   $('disputeBtn').setAttribute('aria-pressed', String(!!last?.disputed));
@@ -512,14 +632,14 @@ $('digitChoice').onchange = event => {
   }
   settings.digits = chosen;
   store.save(storage, state);
-  start();
+  applySettings();
 };
 for (const input of document.querySelectorAll('input[name=level]')) {
   input.onchange = () => {
     settings.level = input.value;
     store.save(storage, state);
     renderParents();
-    start();
+    applySettings();
   };
 }
 $('optSound').onchange = e => { settings.sound = e.target.checked; store.save(storage, state); };
@@ -533,13 +653,21 @@ $('soundTestBtn').onclick = () => {
   say('Hallo, kleiner Detektiv!');
 };
 $('resetBtn').onclick = () => {
-  if (!confirm('Fortschritt und Fischalbum löschen?')) return;
+  // a question a first grader cannot answer: two taps must not delete the album
+  if (prompt('Fortschritt und Fischalbum löschen? Zur Sicherheit: 7 × 8 = ?')?.trim() !== '56') return;
   store.resetProgress(state);
   store.save(storage, state);
   renderParents();
 };
+$('lastSample').onclick = event => {
+  const index = event.target.closest('[data-sample]')?.dataset.sample;
+  if (index === undefined) return;
+  pickedAttempt = samples[index];
+  renderParents();
+  document.querySelector(`[data-sample="${index}"]`)?.focus();
+};
 $('disputeBtn').onclick = () => {
-  const last = samples.at(-1);
+  const last = shownSample();
   if (!last) return;
   last.disputed = !last.disputed;
   store.saveSamples(storage, samples);
@@ -587,7 +715,7 @@ $('restartBtn').onclick = () => { if (updateReady) loadUpdate(); else start(); }
 new ResizeObserver(resize).observe($('pad'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { refreshInk(); draw(); });
 renderParents();
-start();
+start(state.game);
 
 // Offline use and "add to home screen"
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -596,7 +724,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 // ------------------------------------------------------------------- version
 
-/** Offer a newer version. It is never loaded on its own: that would end the running game. */
+/** Offer a newer version. It is never loaded on its own: that would interrupt the child. */
 async function checkVersion(current) {
   try {
     const response = await fetch('js/version.js', { cache: 'no-store' });

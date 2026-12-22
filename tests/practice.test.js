@@ -40,3 +40,12 @@ test('the order is shuffled', () => {
   const b = makeSequence([5, 6], {}, 10, seeded(4)).join('');
   assert.notEqual(a, b);
 });
+
+test('the same digit comes at most three times in a row', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const sequence = makeSequence([5, 6], {}, 10, seeded(seed)).join('');
+    assert.doesNotMatch(sequence, /(\d)\1{3}/, `seed ${seed}`);
+  }
+  // one digit only: there is no other way
+  assert.equal(makeSequence([5], {}, 10, seeded(1)).length, 10);
+});

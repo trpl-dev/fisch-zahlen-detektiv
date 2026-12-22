@@ -26,9 +26,14 @@ export function makeSequence(digits, recent = {}, rounds = 10, random = Math.ran
   }
 
   const sequence = digits.flatMap((d, i) => Array(counts[i]).fill(d));
-  for (let i = sequence.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [sequence[i], sequence[j]] = [sequence[j], sequence[i]];
-  }
+  // the same digit at most three times in a row, if that can be done
+  const hasLongRun = () => sequence.some((d, i) => i > 2 && sequence.slice(i - 3, i).every(e => e === d));
+  let tries = 0;
+  do {
+    for (let i = sequence.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [sequence[i], sequence[j]] = [sequence[j], sequence[i]];
+    }
+  } while (++tries < 50 && hasLongRun());
   return sequence;
 }

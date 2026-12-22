@@ -4,7 +4,7 @@
 // Pure module without DOM access, so it runs in the browser and under Node (tests).
 // A point is [x, y]; a stroke is a list of points; a drawing is a list of strokes.
 // y grows downwards, as on a canvas.
-import { DIGIT_VARIANTS } from './templates.js';
+import { DIGIT_VARIANTS, taughtVariant } from './templates.js';
 
 /** Thresholds of the recognizer. Tune here; tests/recognizer.test.js guards the behaviour. */
 export const LIMITS = {
@@ -197,6 +197,29 @@ const WRITING_RULES = {
     && startsLeftwards(s[0]),
 };
 
+/**
+ * The strokes as they were meant: a stroke that goes on where the last one ended is the same
+ * one (the pen was only lifted for a moment). After the taught strokes, dots and strokes along
+ * ink that is already there only touch up the digit; a new part of it, however short, counts.
+ */
+function meantStrokes(digit, strokes, height) {
+  const joined = [];
+  for (const stroke of strokes) {
+    const last = joined.at(-1);
+    if (last && dist(last.at(-1), stroke[0]) <= .12 * height) joined[joined.length - 1] = [...last, ...stroke];
+    else joined.push(stroke);
+  }
+  const longest = Math.max(...joined.map(strokeLength));
+  const isTouchUp = (stroke, i) => {
+    if (i < taughtVariant(digit).strokes.length) return false;
+    if (strokeLength(stroke) < .1 * longest) return true;
+    const ink = joined.slice(0, i).flatMap(s => resample(s, 80));
+    return strokeLength(stroke) < .35 * longest
+      && resample(stroke, 12).every(p => ink.some(q => dist(p, q) < .1 * height));
+  };
+  return joined.filter((s, i) => !isTouchUp(s, i));
+}
+
 function isProper(digit, s) {
   const b = box(s.flat());
   const width = b.right - b.left || 1;
@@ -262,6 +285,7 @@ export function loops(strokes, thickness) {
       area: ys.length / ((w * scale + 1) * (h * scale + 1)),
       y: ys.reduce((sum, y) => sum + y, 0) / ys.length,
       top: Math.min(...ys),
+      bottom: Math.max(...ys),
     });
   }
   return found;
@@ -272,7 +296,7 @@ const MIN_LOOP = .03;   // smaller loops are slips of the pen
 const THICKER = [PEN, .12, .2];   // a thicker pen forgives a loop that is not quite closed
 
 const hasLoop = (strokes, pens, test) => pens.some(pen => loops(strokes, pen).some(l => l.area >= .01 && test(l)));
-const noLoop = (strokes, test, min = MIN_LOOP) => !loops(strokes, PEN).some(l => l.area >= min && test(l));
+const noLoop = (strokes, test, min = MIN_LOOP, pen = PEN) => !loops(strokes, pen).some(l => l.area >= min && test(l));
 
 /**
  * Just below the bar, a 5 has its stem on the left; a 3 with a flat top has its ink
@@ -288,6 +312,12 @@ function stemOnLeft(strokes) {
   if (!below.length) return true;
   const middle = (Math.min(...top) + Math.max(...top)) / 2;
   return Math.min(...below) < Math.max(middle - .05, .45);
+}
+
+/** Is this stroke the bar of a 5, all in the upper part? */
+function isBar(stroke, strokes) {
+  const b = box(strokes.flat());
+  return box(stroke).bottom < b.top + .4 * (b.bottom - b.top);
 }
 
 /**
@@ -312,11 +342,42 @@ function isCup(strokes) {
   return water / COLUMNS > MOST;
 }
 
-/** Is the lower part as wide as the belly of a 5, or just the end of a single line (4, 7, 9)? */
-function hasWideFoot(strokes) {
+/**
+ * What a drawing looks like from one side, row by row: how far the ink is from that
+ * side, and the bays, i.e. how much deeper the ink lies than both above and below.
+ */
+function sideView(strokes, side) {
+  const ROWS = 24;
   const b = box(strokes.flat());
-  const foot = strokes.flatMap(s => resample(s, 120)).filter(p => p[1] >= b.top + .7 * (b.bottom - b.top)).map(p => p[0]);
-  return Math.max(...foot) - Math.min(...foot) > .33 * (b.right - b.left);
+  const width = b.right - b.left || 1;
+  const height = b.bottom - b.top || 1;
+  const edge = Array(ROWS).fill(1);
+  for (const [x, y] of strokes.flatMap(s => resample(s, 120))) {
+    const row = Math.min(ROWS - 1, Math.floor((y - b.top) / height * ROWS));
+    edge[row] = Math.min(edge[row], (side === 'left' ? x - b.left : b.right - x) / width);
+  }
+  /** Mean depth of the bays in these rows; the ink has to come back before row `until`. */
+  const bay = (from, to, until = ROWS) => edge.slice(from, to).reduce((sum, d, i) => sum
+    + d - Math.max(Math.min(...edge.slice(0, from + i + 1)), Math.min(...edge.slice(from + i, until))), 0) / ROWS;
+  return { edge, bay };
+}
+
+/**
+ * A 5 is open like an S: below to the left (a 0, 8 or C is not), above to the right
+ * (a 9 is not) and not above to the left (a 3 is).
+ */
+function opensLikeFive(strokes) {
+  const left = sideView(strokes, 'left');
+  const right = sideView(strokes, 'right');
+  const neck = Math.max(...right.edge.slice(3, 8)) - Math.min(...right.edge.slice(12, 21));
+  const above = right.bay(0, 14);
+  const hasBar = strokes.some(s => isBar(s, strokes));
+  // the belly may curl up almost to the stem when there is a bar and a belly low on the right
+  const curled = hasBar && Math.max(...right.edge.slice(3, 8)) - Math.min(...right.edge.slice(16, 21)) > .33;
+  if (left.bay(7, 24) < .04 && !curled) return false;
+  if (neck < .06 || (neck < .33 && left.bay(0, 9, 13) > .01)) return false;
+  // several strokes, but no bar: two long strokes that cross are a 4
+  return strokes.length === 1 || above >= .1 || hasBar;
 }
 
 /** Are there two tall parts side by side, like a "65"? */
@@ -352,8 +413,14 @@ const STRUCTURE = {
   2: s => noLoop(s, () => true, .06),
   3: s => noLoop(s, () => true, .06),
   4: s => noLoop(s, l => l.y > .6),
-  5: s => noLoop(s, () => true) && stemOnLeft(s) && !isCup(s) && hasWideFoot(s),
-  6: s => !isCup(s) && noLoop(s, l => l.y <= .45) && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2),
+  5: s => {
+    // without the bar: it may hang a little apart from the stem or close to the belly
+    const body = s.filter(t => !isBar(t, s));
+    return noLoop(s, () => true) && noLoop(body, l => l.y < .45, MIN_LOOP, .12)
+      && stemOnLeft(s) && !(isCup(s) && isCup(body)) && opensLikeFive(s);
+  },
+  6: s => !isCup(s) && noLoop(s, l => l.y <= .45) && noLoop(s, l => l.y <= .45, MIN_LOOP, .2)
+    && sideView(s, 'left').bay(0, 24) <= .03 && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2 && l.bottom > .8),
   7: s => noLoop(s, () => true, .06),
   8: s => hasLoop(s, [PEN, .12], l => l.y < .5) && hasLoop(s, [PEN, .12], l => l.y > .5),
   9: s => noLoop(s, l => l.y > .6) && hasLoop(s, THICKER, l => l.y < .5),
@@ -387,7 +454,8 @@ export function recognize(strokes, expected, list = templates) {
     .map(t => ({ digit: t.digit, mirror: t.mirror, error: cloudDistance(ink, t.cloud) }))
     .sort((a, b) => a.error - b.error);
   const none = { error: Infinity };
-  const digit = (r, proper = isProper(r.digit, s)) => ({ kind: 'digit', digit: r.digit, proper, error: r.error });
+  const inOrder = d => isProper(d, clean) || isProper(d, meantStrokes(d, clean, h));
+  const digit = (r, proper = inOrder(r.digit)) => ({ kind: 'digit', digit: r.digit, proper, error: r.error });
   const mirrored = r => ({ kind: 'mirror', digit: r.digit, proper: false, error: r.error });
 
   if (expected === undefined) {
@@ -401,10 +469,12 @@ export function recognize(strokes, expected, list = templates) {
   const wanted = ranked.find(r => r.digit === expected && !r.mirror) ?? none;
   const flipped = ranked.find(r => r.digit === expected && r.mirror) ?? none;
   const other = ranked.find(r => r.digit !== expected) ?? none;
-  const isMirrored = flipped.error < wanted.error - L.minMirrorMargin;
+  const fits = drawing => STRUCTURE[expected]?.(drawing) ?? true;
+  const isMirrored = flipped.error < wanted.error - L.minMirrorMargin
+    || (flipped.error < wanted.error && !fits(clean) && fits(flip(clean)));
   const bestWanted = isMirrored ? flipped : wanted;
 
-  const plausible = STRUCTURE[expected]?.(isMirrored ? flip(clean) : clean) ?? true;
+  const plausible = fits(isMirrored ? flip(clean) : clean);
   // no leniency for "mirrored" when a normal digit fits better: a 2 is not a mirrored 5
   const margin = isMirrored && !other.mirror ? 0 : L.expectedMargin;
 
@@ -413,6 +483,8 @@ export function recognize(strokes, expected, list = templates) {
   }
   // Another digit only counts when it fits better. Otherwise it is the expected one with a
   // flaw (e.g. a 6 left open), and "count again" would be the wrong hint.
-  if (!other.mirror && other.error <= L.maxShapeError && other.error < bestWanted.error) return digit(other);
+  // Nor does it count when the drawing is built like the expected one but not like the other.
+  if (!other.mirror && other.error <= L.maxShapeError && other.error < bestWanted.error
+    && (STRUCTURE[other.digit](clean) || !fits(clean))) return digit(other);
   return { kind: 'unclear' };
 }

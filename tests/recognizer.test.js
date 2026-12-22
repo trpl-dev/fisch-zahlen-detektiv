@@ -183,6 +183,7 @@ for (const file of readdirSync(fixtures).filter(name => name.endsWith('.json')))
       const got = r.kind === 'digit' ? r.digit : r.kind;
       if (label === 'rejected') assert.notEqual(got, sample.expected, `sample ${i} in ${file} was accepted`);
       else assert.equal(got, label, `sample ${i} in ${file}`);
+      if (sample.proper) assert.ok(r.proper, `sample ${i} in ${file} should count as written in the right order`);
     });
   });
 }
@@ -202,6 +203,53 @@ test('a 5 with a short bar or a short neck is still a proper 5', () => {
   const shortBar = [FIVE[0], [[110, 40], [135, 39]]];
   const shortNeck = [[[110, 40], [106, 82], [150, 76], [190, 110], [195, 175], [160, 230], [100, 222]], FIVE[1]];
   for (const strokes of [shortBar, shortNeck]) assert.deepEqual(summary(recognize(strokes, 5)), ['digit', 5, true]);
+});
+
+test('a 5 whose bar hangs apart from the stem is still a proper 5', () => {
+  assert.deepEqual(summary(recognize([FIVE[0], [[140, 40], [200, 38]]], 5)), ['digit', 5, true]);
+});
+
+test('lifting the pen on the way does not change the stroke order', () => {
+  const [body, bar] = FIVE;
+  assert.deepEqual(summary(recognize([body.slice(0, 4), body.slice(3), bar], 5)), ['digit', 5, true]);
+  // but the bar first is still another order, with or without a lift
+  assert.deepEqual(summary(recognize([bar, body], 5)), ['digit', 5, false]);
+  assert.deepEqual(summary(recognize([bar, body.slice(0, 4), body.slice(3)], 5)), ['digit', 5, false]);
+  const [six] = toPad(taught(6));
+  const cut = Math.floor(six.length / 2);
+  assert.deepEqual(summary(recognize([six.slice(0, cut), six.slice(cut - 1)], 6)), ['digit', 6, true]);
+});
+
+test('a part of the digit added last is no touch-up', () => {
+  const circle = [[69, 131], [63, 144], [60, 158], [62, 172], [67, 186], [76, 197], [88, 205], [101, 209], [116, 210], [130, 206], [142, 199], [151, 188], [158, 175], [160, 161], [158, 147], [152, 134], [143, 123], [131, 115], [118, 111], [103, 110], [90, 114], [77, 122], [68, 133], [62, 146], [60, 160]];
+  const stem = [[100, 40], [84, 80], [70, 128]];
+  assert.deepEqual(summary(recognize([circle, stem], 6)), ['digit', 6, false]);
+  assert.deepEqual(summary(recognize([circle, [...stem].reverse()], 6)), ['digit', 6, false]);
+  const [body, bar] = FIVE;
+  assert.deepEqual(summary(recognize([body.slice(1), bar, body.slice(0, 2)], 5)), ['digit', 5, false]);
+  // going over the bar again is one
+  assert.deepEqual(summary(recognize([body, bar, bar.map(([x, y]) => [x - 5, y + 4])], 5)), ['digit', 5, true]);
+});
+
+test('a 5 whose belly curls up on the left is still a 5', () => {
+  const body = [[82, 40], [78, 75], [74, 95], [112, 92], [150, 86], [186, 95], [207, 117], [224, 150], [226, 182], [210, 212], [179, 239], [152, 252], [123, 258], [102, 254], [85, 234], [76, 207], [72, 188], [73, 157]];
+  assert.equal(recognize([body, [[83, 41], [190, 40]]], 5).digit, 5);
+  // almost closed, but with bar and corner
+  assert.equal(recognize([[...body, [73, 118]], [[83, 41], [190, 40]]], 5).digit, 5);
+  // a letter F has a bar and no belly
+  assert.notEqual(recognize([[[80, 40], [80, 230]], [[80, 40], [180, 38]], [[80, 125], [160, 124]]], 5).digit, 5);
+});
+
+test('a slanted 3 with a round belly is not a 5', () => {
+  const three = [[57, 64], [75, 36], [108, 29], [139, 43], [147, 76], [124, 100], [93, 105], [128, 108], [157, 125], [172, 155], [163, 188], [136, 210], [102, 217], [68, 209]];
+  assert.notEqual(recognize([three], 5).digit, 5);
+});
+
+test('a mirrored 6 is called mirrored, also when it leans', () => {
+  for (const slant of [-.25, 0, .25]) {
+    const six = toPad(taught(6)).map(s => s.map(([x, y]) => [360 - x + slant * y, y]));
+    assert.equal(recognize(six, 6).kind, 'mirror', `slant ${slant}`);
+  }
 });
 
 test('a 6 left open is unclear, not another number', () => {

@@ -200,6 +200,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .pad canvas, .pad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pad canvas { cursor: crosshair; }
 .pad svg { pointer-events: none; }
+.pad.stale svg { z-index: 1; }   /* the pen shows on top of judged ink */
 .pad .lines { fill: none; stroke: var(--pad-line); stroke-dasharray: 6 7; }
 .pad .dots { fill: none; stroke: var(--guide); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2 13; }
 .pad .marks { fill: var(--accent); font-size: 18px; font-weight: bold; }
@@ -263,7 +264,9 @@ details summary { cursor: pointer; font-weight: 700; padding: 13px 0; }
 .help button[aria-pressed="true"] { background: var(--hint-bg); color: var(--hint-text); }
 .digits { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .digits label { font-weight: 700; font-size: 16px; min-width: 44px; }
-.last { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.last button { padding: 0; line-height: 0; background: none; }
+.last button[aria-pressed="true"] { outline: 3px solid var(--pen); background: none; }
 .last svg { width: 64px; height: 64px; flex: none; background: var(--pad); border: 1px solid var(--pad-border); border-radius: 8px; }
 .last path { fill: none; stroke: var(--text); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -300,6 +303,10 @@ details summary { cursor: pointer; font-weight: 700; padding: 13px 0; }
   .panel { padding: 6px 12px 8px; }
   .actions button { min-height: 48px; }
   .pad { height: clamp(130px, calc(100dvh - 185px), 200px); }
+  .finish { padding: 8px 12px; }
+  .finish h2, .finish p { margin: 0; }
+  .finish .big { font-size: 32px; line-height: 1.2; }
+  .album { max-width: 380px; margin: 8px auto; }
 }
 
 @media (prefers-color-scheme: dark) {
