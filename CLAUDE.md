@@ -40,10 +40,11 @@ ist vor allem das iPad/iPhone (Safari), dazu Desktop-Browser.
 | `js/fish.js` | Zehn Fischarten, gezeichnet aus Merkmalen (Körperprofil, Flossen, Farben, Muster) |
 | `js/guide.js` | Schreibhilfe: gepunktete Ziffer, Pfeile, animierter Stift – erzeugt aus `templates.js` |
 | `js/audio.js` | Töne (Web Audio, ohne Dateien) und Vorlesen (`speechSynthesis`) |
+| `js/version.js` | Versionsnummer und Datum, angezeigt neben „Für Eltern“ |
 | `js/game.js` | Spielablauf, Punkte, Schreibfeld (Canvas + Touch/Pointer), Elternbereich |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline-Betrieb und „Zum Home-Bildschirm“ |
 | `tests/` | Unit-Tests (`node:test`), `tests/fixtures/` für aufgenommene Schriftproben |
-| `e2e/` | Playwright-Tests: ganze Partien im Browser, Desktop und Handy |
+| `e2e/` | Playwright-Tests: ganze Partien (`game.spec.js`), Updates und schlechtes Netz (`update.spec.js`) |
 
 ## Befehle
 
@@ -63,7 +64,8 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
 `recognize(strokes, expected)` bekommt Striche in Pixelkoordinaten des Schreibfelds und liefert
 `{kind: 'small' | 'unclear' | 'mirror' | 'digit', digit, proper, error}`.
 
-1. Zu kurze Striche verwerfen. Zeichnung normalisieren: Tintenschwerpunkt in die Mitte, Streuung
+1. Zu kurze Striche und Wischer (`minStrokeShare`) verwerfen; zwei hohe Teile nebeneinander
+   („65“) sind unklar. Zeichnung normalisieren: Tintenschwerpunkt in die Mitte, Streuung
    pro Achse angleichen. Bewusst **nicht** über die Bounding-Box – ein etwas längerer Balken der
    5 verschob sonst die ganze Ziffer und machte sie unkenntlich.
 2. Formvergleich über Punktwolken (unabhängig von Strichfolge und -richtung) gegen alle Vorlagen.
@@ -71,8 +73,11 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
    (`expectedMargin`). „Gespiegelt“ gibt es nur für die abgefragte Ziffer und nur, wenn ihr
    Spiegelbild klar besser passt als das Original (`minMirrorMargin`).
 3. Strukturprüfung (`STRUCTURE`, über `loops()`): Eine 6 hat genau eine geschlossene Schlaufe
-   unten und keine oben, eine 5 hat keine, eine 8 zwei usw. Das trennt 5 und 6 voneinander und
+   unten und keine oben, eine 5 hat keine und
+   den Abstrich links (sonst ist es eine 3 mit geradem Dach), eine 8 zwei usw. Das trennt 5 und 6 voneinander und
    von 4, 8, 9, 0 – die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
+   „Andere Ziffer“ wird nur gemeldet, wenn sie besser passt als die gefragte. Eine offene 6 ist
+   unklar – „Zähle noch einmal!“ wäre dort der falsche Hinweis.
 4. `proper` über Regeln je Ziffer (`WRITING_RULES`): wo der Strich beginnt, welcher zuerst
    kommt, in welche Richtung er läuft – nicht über den Vergleich mit einer exakten Form.
 
@@ -95,6 +100,16 @@ der Test schlägt dann fehl, bis die Erkennung angepasst ist (meist durch eine w
 in `HANDWRITTEN` oder eine Regel in `STRUCTURE`). Die bisherigen Fixtures und Varianten sind
 aus Screenshots nachgestellt, nicht aufgenommen; jede echte Probe ist wertvoll.
 
+## Veröffentlichen
+
+1. Bei jeder Veröffentlichung die Version anheben: `js/version.js` (Nummer und Datum),
+   `package.json` und `package-lock.json`; ein Test vergleicht sie. Offene Seiten vergleichen
+   ihre Nummer mit der auf dem Server und bieten dann „Neue Version ↻“ an.
+2. **Keinen Export entfernen oder umbenennen, den ein anderes Modul noch nutzt**, und keine `id`
+   aus `index.html`: GitHub liefert Dateien bis zu zehn Minuten aus dem Zwischenspeicher, kurz
+   nach einem Update können alte und neue Dateien zusammentreffen. Alte Namen eine Version lang
+   behalten.
+
 ## Punkte (muss zum Elterntext in `index.html` passen)
 
 10 = richtige Ziffer und Schreibfolge · 8 = ebenso, aber mit Schreibhilfe · 6 = richtige Form,
@@ -115,15 +130,19 @@ Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js
   Reaktion auf Knöpfe. Der Stummschalter des Geräts lässt sich nicht abfragen; dafür gibt es
   „Ton testen“ im Elternbereich.
 - **Neue Datei unter `js/`:** auch in `FILES` in `sw.js` eintragen (ein Test prüft das), sonst
-  fehlt sie offline. Der Service Worker lädt „Netz zuerst“; ein Cache-Name-Wechsel ist nur nötig,
-  wenn Dateien entfallen.
+  fehlt sie offline. Der Service Worker holt bei jedem Start alle Dateien neu und übernimmt sie
+  nur vollständig und nur beim Start; dauert das länger als 3 s, startet das Spiel mit dem alten
+  Stand und der Download läuft für den nächsten Start weiter. Ein Wechsel des Cache-Namens ist nur nötig, wenn Dateien entfallen.
 - **Teich:** `.pond` ist fest doppelt so breit wie hoch; `js/pond.js` rechnet damit.
 - **Farben:** stehen als CSS-Variablen in `:root`, mit dunklem Satz für
   `prefers-color-scheme: dark`. Der Canvas folgt CSS nicht: `refreshInk()` wählt die Tinte nach
   der tatsächlich berechneten Hintergrundfarbe des Schreibfelds – das greift auch, wenn ein
   Browser die Seite von sich aus abdunkelt (so war die Schrift einmal fast unsichtbar).
 - **Canvas-Größe:** Striche liegen in CSS-Pixeln vor; `resize()` skaliert sie bei Drehung mit.
-  Die Schreibhilfe liegt als SVG mit `preserveAspectRatio="none"` unter dem Canvas.
+  Die Schreibhilfe liegt als SVG mit `preserveAspectRatio="none"` unter dem Canvas (für die
+  Linien); `resize()` gleicht die Verzerrung für die Ziffer wieder aus.
+- **→ erscheint dort, wo eben ✓ war:** immer über `offerNext()` zeigen, das den Knopf kurz sperrt.
+  Sonst überspringt ein Doppeltipp das Lob.
 - **Erkennung ändern:** erst einen Test schreiben, der das gewünschte Verhalten zeigt.
 
 ## Änderungen prüfen

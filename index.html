@@ -62,6 +62,11 @@
     <button class="primary" id="restartBtn">Noch einmal</button>
   </section>
 
+  <div class="foot">
+  <div class="version">
+    <span id="version"></span>
+    <button id="updateBtn" class="hidden" aria-label="Neue Version laden">Neue Version ↻</button>
+  </div>
   <details class="help" id="parents">
     <summary>Für Eltern</summary>
 
@@ -93,6 +98,7 @@
         <tbody id="statsBody"></tbody>
       </table>
       <p id="statsSummary"></p>
+      <p class="install">Tipp für iPhone und iPad: Über „Teilen“ → „Zum Home-Bildschirm“ als App nutzen. In Safari kann der Fortschritt nach 7 Tagen Pause verloren gehen. Die App beginnt mit einem neuen Album.</p>
       <button id="resetBtn">Fortschritt löschen</button>
     </fieldset>
 
@@ -106,6 +112,7 @@
 
     <p>10 Punkte: richtige Ziffer und Schreibfolge (8 mit Schreibhilfe). 6 Punkte: richtige Ziffer, andere Schreibfolge – dann zeigt der Stift, wie es geht, und ein zweiter Versuch bringt die restlichen Punkte. Spiegelverkehrt oder falsch: neuer Versuch, ab dem dritten Versuch höchstens 6 Punkte. Nach drei Fehlversuchen kann die Runde übersprungen werden. Ziffern, die noch schwerfallen, kommen häufiger. Je Stern gibt es am Ende einen Fisch fürs Album. Die Erkennung kann sich irren.</p>
   </details>
+  </div>
 </main>
 <script type="module" src="js/game.js"></script>
 </body>

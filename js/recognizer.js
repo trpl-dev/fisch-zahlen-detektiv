@@ -9,6 +9,7 @@ import { DIGIT_VARIANTS } from './templates.js';
 /** Thresholds of the recognizer. Tune here; tests/recognizer.test.js guards the behaviour. */
 export const LIMITS = {
   minStrokeLength: 9,       // px; shorter strokes are ignored as accidental taps
+  minStrokeShare: .05,      // so are strokes shorter than this share of the longest one (smears)
   minHeight: 35,            // px
   maxAspect: 1.8,           // width / height; flatter is not a digit
   thinAspect: .3,           // narrower drawings (a "1") keep their proportions
@@ -87,7 +88,19 @@ function cloud(strokes) {
 
 /** Mean distance from each point of a to its nearest point in b. */
 function nearest(a, b) {
-  return a.reduce((sum, p) => sum + Math.min(...b.map(q => dist(p, q))), 0) / a.length;
+  // plain loops: this runs for every template and has to be fast
+  let sum = 0;
+  for (const p of a) {
+    let min = Infinity;
+    for (const q of b) {
+      const dx = p[0] - q[0];
+      const dy = p[1] - q[1];
+      const d = dx * dx + dy * dy;
+      if (d < min) min = d;
+    }
+    sum += Math.sqrt(min);
+  }
+  return sum / a.length;
 }
 
 const cloudDistance = (x, y) => (nearest(x, y) + nearest(y, x)) / 2;
@@ -262,8 +275,45 @@ const hasLoop = (strokes, pens, test) => pens.some(pen => loops(strokes, pen).so
 const noLoop = (strokes, test, min = MIN_LOOP) => !loops(strokes, PEN).some(l => l.area >= min && test(l));
 
 /**
+ * Just below the bar, a 5 has its stem on the left; a 3 with a flat top has its ink
+ * further right. True when there is no ink to judge by.
+ */
+function stemOnLeft(strokes) {
+  const b = box(strokes.flat());
+  const width = b.right - b.left || 1;
+  const height = b.bottom - b.top || 1;
+  const ink = strokes.flatMap(s => resample(s, 60)).map(p => [(p[0] - b.left) / width, (p[1] - b.top) / height]);
+  const top = ink.filter(p => p[1] <= .2).map(p => p[0]);
+  const below = ink.filter(p => p[1] >= .12 && p[1] <= .25).map(p => p[0]);
+  if (!below.length) return true;
+  const middle = (Math.min(...top) + Math.max(...top)) / 2;
+  return Math.min(...below) < Math.max(middle - .05, .45);
+}
+
+/** Are there two tall parts side by side, like a "65"? */
+function isSeveralDigits(strokes) {
+  const all = box(strokes.flat());
+  const height = all.bottom - all.top;
+  const parts = [];
+  for (const b of strokes.map(box).sort((x, y) => x.left - y.left)) {
+    const last = parts.at(-1);
+    if (last && b.left <= last.right + .05 * height) {
+      last.right = Math.max(last.right, b.right);
+      last.top = Math.min(last.top, b.top);
+      last.bottom = Math.max(last.bottom, b.bottom);
+    } else {
+      parts.push(b);
+    }
+  }
+  return parts.filter(p => p.bottom - p.top > .6 * height).length > 1;
+}
+
+const flip = strokes => strokes.map(s => s.map(p => [-p[0], p[1]]));
+
+/**
  * What a digit must look like, whatever the handwriting: a 6 has one closed loop at
- * the bottom and none on top (a 4 has no loop, an 8 has two); a 5 has no loop.
+ * the bottom and none on top (a 4 has no loop, an 8 has two); a 5 has no loop and its
+ * stem on the left.
  * This is checked in addition to the comparison with the templates.
  */
 const STRUCTURE = {
@@ -272,7 +322,7 @@ const STRUCTURE = {
   2: s => noLoop(s, () => true, .06),
   3: s => noLoop(s, () => true, .06),
   4: s => noLoop(s, l => l.y > .6),
-  5: s => noLoop(s, () => true),
+  5: s => noLoop(s, () => true) && stemOnLeft(s),
   6: s => noLoop(s, l => l.y <= .45) && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2),
   7: s => noLoop(s, () => true, .06),
   8: s => hasLoop(s, [PEN, .12], l => l.y < .5) && hasLoop(s, [PEN, .12], l => l.y > .5),
@@ -294,11 +344,13 @@ const STRUCTURE = {
  */
 export function recognize(strokes, expected, list = templates) {
   const L = LIMITS;
-  const clean = strokes.filter(s => s.length > 1 && strokeLength(s) > L.minStrokeLength);
+  const longest = Math.max(0, ...strokes.map(strokeLength));
+  const clean = strokes.filter(s => strokeLength(s) > Math.max(L.minStrokeLength, L.minStrokeShare * longest));
   if (!clean.length) return { kind: 'small' };
 
   const { s, w, h } = normalize(clean);
   if (h < L.minHeight || w / h > L.maxAspect) return { kind: 'small' };
+  if (isSeveralDigits(clean)) return { kind: 'unclear' };
 
   const ink = cloud(s);
   const ranked = list
@@ -322,11 +374,15 @@ export function recognize(strokes, expected, list = templates) {
   const isMirrored = flipped.error < wanted.error - L.minMirrorMargin;
   const bestWanted = isMirrored ? flipped : wanted;
 
-  const plausible = STRUCTURE[expected]?.(clean) ?? true;
+  const plausible = STRUCTURE[expected]?.(isMirrored ? flip(clean) : clean) ?? true;
+  // no leniency for "mirrored" when a normal digit fits better: a 2 is not a mirrored 5
+  const margin = isMirrored && !other.mirror ? 0 : L.expectedMargin;
 
-  if (plausible && bestWanted.error <= L.maxShapeError && bestWanted.error <= other.error + L.expectedMargin) {
+  if (plausible && bestWanted.error <= L.maxShapeError && bestWanted.error <= other.error + margin) {
     return isMirrored ? mirrored(flipped) : digit(wanted);
   }
-  if (!other.mirror && other.error <= L.maxShapeError) return digit(other);
+  // Another digit only counts when it fits better. Otherwise it is the expected one with a
+  // flaw (e.g. a 6 left open), and "count again" would be the wrong hint.
+  if (!other.mirror && other.error <= L.maxShapeError && other.error < bestWanted.error) return digit(other);
   return { kind: 'unclear' };
 }

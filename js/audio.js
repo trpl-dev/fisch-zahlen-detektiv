@@ -17,7 +17,8 @@ export function playSound(name) {
   if (!AudioContext) return;
   try {
     context ??= new AudioContext();
-    if (context.state === 'suspended') context.resume();
+    // 'suspended', or 'interrupted' on iOS after a call or an app switch
+    if (context.state !== 'running') context.resume().catch(() => {});
     const now = context.currentTime;
     for (const [frequency, start, duration] of TUNES[name]) {
       const osc = context.createOscillator();

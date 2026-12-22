@@ -42,6 +42,8 @@ function scatter(n, random) {
     const free = positions.every(q => Math.abs(p.x - q.x) > width * 1.04 || Math.abs(p.y - q.y) > height * 1.08);
     if (free) positions.push(p);
   }
+  // from left to right, the order in which the fish are counted out
+  positions.sort((a, b) => a.x - b.x);
   return positions.length === n ? { width, positions } : null;
 }
 

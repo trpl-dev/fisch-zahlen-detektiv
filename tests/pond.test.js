@@ -25,6 +25,11 @@ for (const kind of Object.keys(LAYOUTS)) {
   });
 }
 
+test('scattered fish come from left to right, the order for counting them out', () => {
+  const xs = arrange(6, seeded(5), 'scatter').positions.map(p => p.x);
+  assert.deepEqual(xs, [...xs].sort((a, b) => a - b));
+});
+
 test('without a kind, different layouts come up', () => {
   const random = seeded(3);
   const kinds = new Set(Array.from({ length: 40 }, () => arrange(6, random).kind));

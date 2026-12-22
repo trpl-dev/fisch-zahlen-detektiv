@@ -16,7 +16,7 @@
   --weed: #5fae9a;
   --pad: #fcfdfc;
   --pad-border: #6b9797;
-  --pad-line: #d8e6e5;
+  --pad-line: #a3bfbd;
   --guide: #6f918d;
   --pen: #ecae42;
   --good-bg: #d9f3dd;
@@ -44,7 +44,7 @@
     --weed: #7fd0bb;
     --pad: #132a2f;
     --pad-border: #5a8a8d;
-    --pad-line: #2c4a50;
+    --pad-line: #4a6f75;
     --guide: #6d9c99;
     --pen: #f0b955;
     --good-bg: #1d4c33;
@@ -91,9 +91,10 @@ button {
   background: var(--button);
   color: var(--button-text);
   min-height: 44px;
+  touch-action: manipulation;   /* no zoom on a double tap */
 }
 button.primary { background: var(--accent); color: var(--on-accent); }
-button:disabled { opacity: .45; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: .45; cursor: default; }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* Header: score, round, progress */
@@ -172,7 +173,15 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .drawtitle button { padding: 4px 18px; font-size: 22px; flex: none; }
 
 .message { font-size: 20px; font-weight: 700; line-height: 1.2; border-radius: 12px; }
-.message.good, .message.hint { font-size: 17px; padding: 8px 12px; flex: 1; }
+.message.good, .message.hint {
+  /* two lines fit into the row, so nothing below moves */
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-height: 40px;
+  padding: 2px 12px;
+  font-size: 17px;
+}
 .message.good { background: var(--good-bg); color: var(--good-text); }
 .message.hint { background: var(--hint-bg); color: var(--hint-text); }
 
@@ -230,25 +239,48 @@ body.pro .pad .lines, body.pro #guideBtn { display: none; }
   font-size: 12px;
 }
 
+/* Version, on the same line as the parents' area */
+.foot { position: relative; margin-top: 4px; font-size: 14px; color: var(--muted); }
+.version { position: absolute; right: 0; top: 0; min-height: 44px; display: flex; align-items: center; font-size: 12px; }
+.version button { font-size: 14px; padding: 4px 14px; }
+
 /* Parents' area */
-.help { font-size: 14px; color: var(--muted); margin-top: 12px; }
-details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+details summary { cursor: pointer; font-weight: 700; padding: 13px 0; }
 .help fieldset { border: 1px solid var(--border); border-radius: 12px; margin: 10px 0; padding: 8px 12px; background: var(--panel); min-width: 0; }
 .help legend { font-weight: 700; padding: 0 5px; }
-.help label { display: block; padding: 7px 0; }
+.help label { display: block; padding: 12px 0; }
 .help input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; accent-color: var(--accent); }
 .help table { border-collapse: collapse; width: 100%; font-size: 12px; table-layout: fixed; }
 .help th, .help td { padding: 4px 2px; overflow-wrap: anywhere; hyphens: auto; text-align: center; border-bottom: 1px solid var(--border); font-weight: 600; }
 .help thead th { font-weight: 600; vertical-align: bottom; }
-.help button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+.help button { padding: 8px 12px; font-size: 14px; }
 .help button[aria-pressed="true"] { background: var(--hint-bg); color: var(--hint-text); }
-.digits { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.digits label { font-weight: 700; font-size: 16px; }
+.digits { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.digits label { font-weight: 700; font-size: 16px; min-width: 44px; }
 .last { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .last svg { width: 64px; height: 64px; flex: none; background: var(--pad); border: 1px solid var(--pad-border); border-radius: 8px; }
 .last path { fill: none; stroke: var(--text); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 
 .hidden { display: none !important; }
+@media (display-mode: standalone) { .install { display: none; } }
+
+/* Tablets: a larger pad; in landscape pond and pad side by side */
+@media (min-width: 700px) and (min-height: 760px) {
+  .pad { width: min(100%, 520px); height: clamp(180px, 40dvh, 404px); }
+}
+@media (min-width: 900px) and (min-height: 551px) and (orientation: landscape) {
+  main { max-width: 1180px; }
+  .play { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pond { max-width: none; }
+  .pad { width: 100%; height: min(54dvh, 420px); }
+}
+
+/* Small phones */
+@media (max-width: 389px) { h1 { font-size: 18px; } }
+@media (orientation: portrait) and (max-height: 585px) {
+  .pad { height: 165px; }
+  .actions button { min-height: 48px; }
+}
 
 /* Phones in landscape: pond and pad side by side */
 @media (orientation: landscape) and (max-height: 550px) {
@@ -257,8 +289,11 @@ details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
   .round { margin: 0; }
   .play { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .pond { max-width: none; }
-  .pad { height: 170px; }
-  .panel { margin-top: 8px; }
+  header > div:first-child { display: flex; align-items: baseline; gap: 12px; }
+  .score { padding: 3px 13px; }
+  .panel { padding: 6px 12px 8px; }
+  .actions button { min-height: 48px; }
+  .pad { height: clamp(130px, calc(100dvh - 185px), 200px); }
 }
 
 @media (prefers-color-scheme: dark) {

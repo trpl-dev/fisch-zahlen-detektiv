@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { taughtVariant } from '../js/templates.js';
 import { realStrokes } from '../js/recognizer.js';
+import { RELEASED, VERSION } from '../js/version.js';
 
 /** Strokes of a digit as the guide teaches it, scaled into the writing pad. */
 async function padStrokes(page, digit, { mirror = false, reverse = false } = {}) {
@@ -43,6 +44,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test('a perfect game gives 100 points, three stars and fish for the album', async ({ page }) => {
+  test.slow();
   for (let round = 1; round <= 10; round++) {
     await expect(page.locator('#round')).toHaveText(`${round} / 10`);
     const digit = await fishInPond(page);
@@ -57,6 +59,8 @@ test('a perfect game gives 100 points, three stars and fish for the album', asyn
   await expect(page.locator('#finalText')).toContainText('100 / 100');
   // one fish per star goes into the album
   await expect(page.locator('#album .new')).toHaveCount(3);
+  // fish left in the hidden pond would take the colours from the album (same gradient ids)
+  await expect(page.locator('#pond .fish')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Noch einmal' }).click();
   await expect(page.locator('#round')).toHaveText('1 / 10');
@@ -123,7 +127,82 @@ test('other shapes are not accepted', async ({ page }) => {
   }
 });
 
-test('a tiny scribble is not counted as an attempt', async ({ page }) => {
+test('a double tap on the check button does not skip the praise', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit);
+  const box = await page.locator('#checkBtn').boundingBox();
+  const spot = [box.x + box.width * .8, box.y + box.height / 2];
+  await page.mouse.click(...spot);
+  await page.mouse.click(...spot);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+  await expect(page.locator('#round')).toHaveText('1 / 10');
+  await next(page);
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+});
+
+test('the arrow judges a second try instead of throwing it away', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit, { reverse: true });
+  await check(page);
+  await write(page, digit);
+  await next(page);
+  await expect(page.locator('#message')).toHaveText('Super! +2');
+  await expect(page.locator('#round')).toHaveText('1 / 10');
+  await next(page);
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+});
+
+test('the arrow keeps the keyboard focus when it judges a second try', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, digit, { reverse: true });
+  await check(page);
+  await write(page, digit);
+  const arrow = page.getByRole('button', { name: 'Weiter' });
+  await expect(arrow).toBeEnabled();
+  await arrow.press('Enter');
+  await expect(page.locator('#message')).toHaveText('Super! +2');
+  await expect(arrow).toBeEnabled();
+  await expect(arrow).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#round')).toHaveText('2 / 10');
+});
+
+test('after a wrong number the fish are counted out', async ({ page }) => {
+  const digit = await fishInPond(page);
+  await write(page, other(digit));
+  await check(page);
+  const growing = await page.evaluate(() => document.getAnimations()
+    .filter(a => a.effect.getKeyframes().some(k => k.scale === '1.35')).length);
+  expect(growing).toBe(digit);
+});
+
+test('checking an empty pad repeats the task', async ({ page }) => {
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Schreibe die Zahl!');
+});
+
+test('tracing: a miss costs nothing', async ({ page }) => {
+  await page.locator('#parents summary').click();
+  await page.getByLabel(/Nachspuren/).check();
+  const digit = await fishInPond(page);
+  await write(page, digit, { mirror: true });
+  await check(page);
+  await write(page, digit);
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+});
+
+test('the game plays without storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });
+  });
+  await page.reload();
+  await write(page, await fishInPond(page));
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
+});
+
+test('a tiny scribble is not counted as an attempt and is replaced by the next one', async ({ page }) => {
   const box = await page.locator('#ink').boundingBox();
   await page.mouse.move(box.x + 50, box.y + 50);
   await page.mouse.down();
@@ -131,6 +210,9 @@ test('a tiny scribble is not counted as an attempt', async ({ page }) => {
   await page.mouse.up();
   await check(page);
   await expect(page.locator('#message')).toHaveText('Schreibe größer!');
+  await write(page, await fishInPond(page));
+  await check(page);
+  await expect(page.locator('#message')).toHaveText('Super! +10');
 });
 
 test('writing with a finger works (touch events)', async ({ page }) => {
@@ -194,13 +276,26 @@ test('the page fits a phone screen without horizontal scrolling', async ({ page 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('pond, hint, pad and buttons are visible together on a phone with browser bars', async ({ page }) => {
+// phones with browser bars, upright and sideways, and tablets
+for (const [width, height] of [[390, 664], [375, 553], [844, 340], [768, 954], [1024, 690]]) {
+  test(`pond, hint, pad and buttons are visible together at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    const digit = await fishInPond(page);
+    const before = await page.locator('#pad').boundingBox();
+    await write(page, digit, { mirror: true });
+    await check(page);
+    for (const id of ['#pond', '#message', '#pad', '#checkBtn']) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('#pad').boundingBox()).y, 'the hint moves nothing').toBeCloseTo(before.y, 0);
+  });
+}
+
+test('the version is on the start page, without scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.reload();
-  const digit = await fishInPond(page);
-  await write(page, digit, { mirror: true });
-  await check(page);
-  for (const id of ['#pond', '#message', '#pad', '#checkBtn']) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#version')).toHaveText(`Version ${VERSION} · ${RELEASED}`);
+  await expect(page.locator('#version')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#updateBtn')).toBeHidden();
 });
 
 for (const scheme of ['light', 'dark']) {
@@ -244,6 +339,10 @@ test('attempts are kept as samples; a parent can dispute the last one and save t
   await page.locator('#parents summary').click();
   await expect(page.locator('#sampleCount')).toHaveText('1');
   await expect(page.locator('#lastSample')).toContainText(`${digit} gefragt, als andere Zahl gewertet`);
+  // the open area keeps up with the game
+  await write(page, digit, { mirror: true });
+  await check(page);
+  await expect(page.locator('#lastSample')).toContainText(`${digit} gefragt, als gespiegelt gewertet`);
   await page.getByRole('button', { name: 'Das war falsch bewertet' }).click();
   await expect(page.locator('#disputeBtn')).toHaveAttribute('aria-pressed', 'true');
 
@@ -251,13 +350,13 @@ test('attempts are kept as samples; a parent can dispute the last one and save t
   await page.getByRole('button', { name: 'Schriftproben speichern' }).click();
   const fs = await import('node:fs');
   const saved = JSON.parse(fs.readFileSync(await (await download).path(), 'utf8'));
-  expect(saved).toHaveLength(1);
+  expect(saved).toHaveLength(2);
   // disputed: the digit that was asked for should have been accepted
-  expect(saved[0]).toMatchObject({ expected: digit });
-  expect(saved[0].label).toBeUndefined();
-  expect(saved[0].note).toContain('disputed');
+  expect(saved[1]).toMatchObject({ expected: digit });
+  expect(saved[1].label).toBeUndefined();
+  expect(saved[1].note).toContain('disputed');
 
   await page.reload();
   await page.locator('#parents summary').click();
-  await expect(page.locator('#sampleCount')).toHaveText('1');
+  await expect(page.locator('#sampleCount')).toHaveText('2');
 });

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fishData, fishSVG } from '../js/fish.js';
+import { VERSION } from '../js/version.js';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
@@ -10,6 +11,13 @@ test('the service worker caches every file the game needs, and only files that e
   const listed = [...read('sw.js').match(/const FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
   for (const file of listed.filter(f => f !== './')) assert.ok(existsSync(new URL(file, root)), `${file} is missing`);
   for (const file of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${file}`), `js/${file} is not cached for offline use`);
+});
+
+test('the version on the page is the version of the package', () => {
+  assert.equal(JSON.parse(read('package.json')).version, VERSION);
+  assert.equal(JSON.parse(read('package-lock.json')).version, VERSION);
+  // the page looks for a newer version by searching the file for this text
+  assert.equal(read('js/version.js').match(/VERSION = '([\d.]+)'/)[1], VERSION);
 });
 
 test('manifest icons exist and paths are relative', () => {

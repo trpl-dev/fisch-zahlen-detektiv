@@ -18,8 +18,16 @@ Code geben („Setze Punkt 2 der Roadmap um“).
 5. **Elternbereich schützen.** Ein Kind kann ihn aufklappen und Einstellungen ändern oder den
    Fortschritt löschen (dafür gibt es nur eine Rückfrage).
 
+6. **Handballen.** Berührt der Handballen das Schreibfeld vor dem Finger, blockiert er das
+   Schreiben. Ein erster Entwurf verschob das Problem nur; das braucht Versuche am echten Gerät.
+
 ## Erledigt
 
+- Version neben „Für Eltern“, „Neue Version ↻“, vollständige Updates, Start bei schlechtem Netz
+- Doppeltipp überspringt nichts mehr, → bewertet einen fertigen zweiten Versuch, kleine Tinte
+  wird ersetzt; nach falschem Zählen zeigen sich die Fische nacheinander
+- Erkennung: Wischer, offene 6, 3 mit geradem Dach, „65“, 2 statt „gespiegelte 5“
+- Größeres Schreibfeld auf Tablets, Schreibhilfe ohne Verzerrung, kräftigere Hilfslinien
 - Minifizierte Einzeldatei in lesbare Module aufgeteilt, Unit-Tests, CI
 - Texte auf ein Minimum reduziert, Knöpfe als Symbole; Hinweis direkt über dem Schreibfeld,
   alles passt ohne Scrollen auf ein Handy

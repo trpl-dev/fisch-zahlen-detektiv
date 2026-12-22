@@ -41,6 +41,10 @@ test('storage that throws does not break the game', () => {
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
   const state = store.load(broken);
   assert.doesNotThrow(() => store.save(broken, state));
+  // no storage at all: the browser blocks access to it
+  assert.deepEqual(store.load(null).settings.digits, [5, 6]);
+  assert.deepEqual(store.loadSamples(null), []);
+  assert.doesNotThrow(() => { store.save(null, state); store.saveSamples(null, []); });
 });
 
 test('recordGame reports a new best only when the score is higher', () => {

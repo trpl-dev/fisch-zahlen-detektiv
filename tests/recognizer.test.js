@@ -186,3 +186,37 @@ for (const file of readdirSync(fixtures).filter(name => name.endsWith('.json')))
     });
   });
 }
+
+// Drawings in pad pixels
+const FIVE = [[[110, 40], [105, 120], [150, 112], [190, 140], [195, 190], [160, 230], [100, 222]], [[110, 40], [205, 38]]];
+const SMEAR = [[330, 210], [339, 218]];
+const OPEN_SIX = [[[190, 30], [150, 70], [120, 130], [108, 190], [130, 235], [170, 240], [200, 210], [190, 170]]];
+
+test('a small smear next to the digit does not matter', () => {
+  assert.deepEqual(summary(recognize(FIVE, 5)), ['digit', 5, true]);
+  assert.deepEqual(summary(recognize([...FIVE, SMEAR], 5)), ['digit', 5, true]);
+  assert.deepEqual(summary(recognize([SMEAR, ...toPad(taught(6))], 6)), ['digit', 6, true]);
+});
+
+test('a 5 with a short bar or a short neck is still a proper 5', () => {
+  const shortBar = [FIVE[0], [[110, 40], [135, 39]]];
+  const shortNeck = [[[110, 40], [106, 82], [150, 76], [190, 110], [195, 175], [160, 230], [100, 222]], FIVE[1]];
+  for (const strokes of [shortBar, shortNeck]) assert.deepEqual(summary(recognize(strokes, 5)), ['digit', 5, true]);
+});
+
+test('a 6 left open is unclear, not another number', () => {
+  assert.equal(recognize(OPEN_SIX, 6).kind, 'unclear');
+  assert.equal(recognize([[...OPEN_SIX[0], [172, 160]]], 6).kind, 'unclear');
+});
+
+test('a 2 is not a mirrored 5', () => {
+  const two = [[[28, 68], [45, 42], [72, 47], [74, 77], [58, 105], [39, 130], [40, 145], [72, 145], [75, 145]]];
+  assert.notEqual(recognize(two, 5).kind, 'mirror');
+});
+
+test('two digits side by side are not one', () => {
+  const pair = (a, b, gap) => [...toPad(taught(a), { x: 20, h: 150 }), ...toPad(taught(b), { x: 20 + gap * 150, h: 150 })];
+  for (const [a, b, expected] of [[6, 5, 6], [6, 6, 6], [5, 5, 5]]) {
+    for (const gap of [.8, .95]) assert.notEqual(recognize(pair(a, b, gap), expected).kind, 'digit', `${a}${b}`);
+  }
+});

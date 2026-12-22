@@ -11,6 +11,7 @@ const ROUNDS = 10;
 const POINTS = { proper: 10, properWithHelp: 8, shapeOnly: 6 };
 const CAP_AFTER_ATTEMPTS = 2;   // from this many failed attempts on, at most POINTS.shapeOnly
 const SKIP_AFTER_ATTEMPTS = 3;
+const NEXT_DELAY = 400;         // ms before → reacts; it appears where ✓ was just tapped
 const INKS = {
   light: { ink: '#164b62', stale: '#b7c8cb' },   // on a light pad
   dark: { ink: '#e6f5f6', stale: '#587177' },    // on a dark pad
@@ -19,9 +20,12 @@ const INKS = {
 const $ = id => document.getElementById(id);
 const canvas = $('ink');
 const ctx = canvas.getContext('2d');
-const state = store.load(localStorage);
+// Reading localStorage throws when the browser blocks it; the game then plays without saving.
+let storage = null;
+try { storage = localStorage; } catch { /* blocked */ }
+const state = store.load(storage);
 const settings = state.settings;
-const samples = store.loadSamples(localStorage);
+const samples = store.loadSamples(storage);
 
 // Drawing state. Stroke points are CSS pixels relative to the canvas.
 let strokes = [];
@@ -41,6 +45,9 @@ let locked = false;     // round solved, pad frozen
 let passable = false;   // the child may move on although the round is still open
 let roundPoints = 0;    // points already given in this round
 let stopGuide = () => {};
+let nextTimer = 0;
+let updateReady = false;    // a newer version is on the server
+let counting = [];      // running animations of countAlong()
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -71,6 +78,9 @@ function resize() {
     strokes = strokes.map(s => s.map(p => [p[0] * r.width / size.w, p[1] * r.height / size.h]));
   }
   size = { w: r.width, h: r.height };
+  // the guide is stretched to the pad (for the lines); undo that for the digit
+  const k = (r.height / 280) / (r.width / 360);
+  $('guideDigit').setAttribute('transform', `translate(180 0) scale(${k} 1) translate(-180 0)`);
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -247,6 +257,14 @@ function fillPond(count) {
     + '</div></div>').join('');
 }
 
+/** Count the fish out: they swell one after the other. */
+function countAlong() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  counting.forEach(animation => animation.cancel());
+  counting = [...document.querySelectorAll('#pond .bob')].map((fish, i) =>
+    fish.animate([{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], { duration: 600, delay: 700 + i * 700 }));
+}
+
 // ------------------------------------------------------------------ game flow
 
 function start() {
@@ -265,13 +283,14 @@ function newRound() {
   locked = false;
   passable = false;
   roundPoints = 0;
+  clearTimeout(nextTimer);
+  window.speechSynthesis?.cancel();
   clear();
   hideGuide();
   $('guideBtn').disabled = false;
   $('clearBtn').disabled = false;
   $('checkBtn').classList.remove('hidden');
   $('nextBtn').classList.add('hidden');
-  $('nextBtn').setAttribute('aria-label', 'Weiter');
   $('round').textContent = `${round + 1} / ${sequence.length}`;
   $('round').setAttribute('aria-label', `Runde ${round + 1} von ${sequence.length}`);
   setProgress(round);
@@ -287,22 +306,38 @@ function outcomeOf(result, digit) {
   return result.kind === 'digit' ? 'wrong' : 'unclear';
 }
 
+/** Show →. It wakes up a moment later, so that a double tap on ✓ does not skip the praise. */
+function offerNext(label = 'Weiter') {
+  const button = $('nextBtn');
+  button.setAttribute('aria-label', label);
+  button.classList.remove('hidden');
+  // not `disabled`, which would take the keyboard focus away
+  button.setAttribute('aria-disabled', 'true');
+  clearTimeout(nextTimer);
+  nextTimer = setTimeout(() => button.removeAttribute('aria-disabled'), NEXT_DELAY);
+}
+
 /** The round is done: freeze the pad and offer the next round. */
 function lockRound() {
   locked = true;
   $('guideBtn').disabled = true;
   $('clearBtn').disabled = true;
   $('checkBtn').classList.add('hidden');
-  $('nextBtn').classList.remove('hidden');
-  $('nextBtn').setAttribute('aria-label', 'Weiter');
+  offerNext();
 }
 
 function check() {
   if (locked || active !== null || stale) return;
+  if (!strokes.length) {
+    message(TASK);
+    return;
+  }
   const digit = sequence[round];
   const result = recognize(strokes, digit);
 
   if (result.kind === 'small') {
+    stale = true;
+    draw();
     message('Schreibe größer!', 'hint');
     return;
   }
@@ -315,7 +350,9 @@ function check() {
     pad: [Math.round(size.w), Math.round(size.h)],
     strokes: strokes.map(s => s.map(p => p.map(v => Math.round(v * 10) / 10))),
   });
-  store.saveSamples(localStorage, samples);
+  store.saveSamples(storage, samples);
+  if ($('parents').open) renderParents();
+  const fish = `${digit} ${digit === 1 ? 'Fisch' : 'Fische'}`;
 
   if (outcome === 'proper' || outcome === 'shape') {
     let points = outcome === 'proper' ? (helpUsed ? POINTS.properWithHelp : POINTS.proper) : POINTS.shapeOnly;
@@ -332,13 +369,13 @@ function check() {
       lockRound();
       animate($('pond'), 'happy');
       sound('great');
-      message(gained ? `Super! +${gained}` : 'Super!', 'good', 'Super!');
+      message(gained ? `Super! +${gained}` : 'Super!', 'good', `Super! ${fish}!`);
     } else if (attempts >= CAP_AFTER_ATTEMPTS) {
       // no more points to win in this round
       lockRound();
       showGuide(digit);
       sound('good');
-      message(`Richtig! +${gained}`, 'good', 'Richtig!');
+      message(gained ? `Richtig! +${gained}` : 'Richtig!', 'good', `Richtig! ${fish}!`);
     } else {
       // right digit, other stroke order: show how it goes and invite another try
       stale = true;
@@ -346,7 +383,7 @@ function check() {
       passable = true;
       if (settings.level !== 'trace') helpUsed = true;
       showGuide(digit);
-      $('nextBtn').classList.remove('hidden');
+      offerNext();
       if (firstSuccess) {
         animate($('pond'), 'happy');
         sound('good');
@@ -355,7 +392,7 @@ function check() {
         message('Schau auf die Pfeile.', 'hint');
       }
     }
-    store.save(localStorage, state);
+    store.save(storage, state);
     return;
   }
 
@@ -367,23 +404,28 @@ function check() {
   if (outcome === 'mirror' || attempts >= CAP_AFTER_ATTEMPTS) {
     // show how it is written; after two misses always, so the child can trace it
     showGuide(digit);
-    helpUsed = true;
+    if (settings.level !== 'trace') helpUsed = true;
   }
   if (attempts >= SKIP_AFTER_ATTEMPTS && !passable) {
     passable = true;
-    $('nextBtn').classList.remove('hidden');
-    $('nextBtn').setAttribute('aria-label', 'Überspringen');
+    offerNext('Überspringen');
   }
+  if (outcome === 'wrong') countAlong();
   message({
     mirror: 'Spiegelverkehrt! Schau auf die Pfeile.',
     wrong: 'Zähle noch einmal!',
     unclear: 'Noch einmal – groß und langsam.',
   }[outcome], 'hint');
-  store.save(localStorage, state);
+  store.save(storage, state);
 }
 
 function next() {
-  if (!locked && !passable) return;
+  if ((!locked && !passable) || $('nextBtn').hasAttribute('aria-disabled')) return;
+  if (!locked && strokes.length && !stale) {
+    // a new attempt that was not judged yet: → must not throw it away
+    check();
+    return;
+  }
   if (++round >= sequence.length) {
     finish();
     return;
@@ -397,10 +439,11 @@ function finish() {
   const isBest = store.recordGame(state, score);
   // one fish per star for the album
   const caught = store.catchFish(state, fishData.map(f => f.name), stars);
-  store.save(localStorage, state);
+  store.save(storage, state);
   hideGuide();
   window.speechSynthesis?.cancel();
   $('play').classList.add('hidden');
+  $('pond').innerHTML = '';   // its gradients share their ids with the album fish
   $('finish').classList.remove('hidden');
   $('round').textContent = `${sequence.length} / ${sequence.length}`;
   setProgress(sequence.length);
@@ -468,22 +511,22 @@ $('digitChoice').onchange = event => {
     return;
   }
   settings.digits = chosen;
-  store.save(localStorage, state);
+  store.save(storage, state);
   start();
 };
 for (const input of document.querySelectorAll('input[name=level]')) {
   input.onchange = () => {
     settings.level = input.value;
-    store.save(localStorage, state);
+    store.save(storage, state);
     renderParents();
     start();
   };
 }
-$('optSound').onchange = e => { settings.sound = e.target.checked; store.save(localStorage, state); };
+$('optSound').onchange = e => { settings.sound = e.target.checked; store.save(storage, state); };
 $('optSpeech').onchange = e => {
   settings.speech = e.target.checked;
   if (!settings.speech) window.speechSynthesis?.cancel();
-  store.save(localStorage, state);
+  store.save(storage, state);
 };
 $('soundTestBtn').onclick = () => {
   playSound('great');
@@ -492,14 +535,14 @@ $('soundTestBtn').onclick = () => {
 $('resetBtn').onclick = () => {
   if (!confirm('Fortschritt und Fischalbum löschen?')) return;
   store.resetProgress(state);
-  store.save(localStorage, state);
+  store.save(storage, state);
   renderParents();
 };
 $('disputeBtn').onclick = () => {
   const last = samples.at(-1);
   if (!last) return;
   last.disputed = !last.disputed;
-  store.saveSamples(localStorage, samples);
+  store.saveSamples(storage, samples);
   renderParents();
 };
 $('exportBtn').onclick = async () => {
@@ -538,7 +581,8 @@ $('guideBtn').onclick = () => {
   showGuide(sequence[round]);
   message('Folge den Pfeilen.');
 };
-$('restartBtn').onclick = start;
+// between two games is a good moment to switch to a newer version
+$('restartBtn').onclick = () => { if (updateReady) loadUpdate(); else start(); };
 
 new ResizeObserver(resize).observe($('pad'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { refreshInk(); draw(); });
@@ -549,3 +593,37 @@ start();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// ------------------------------------------------------------------- version
+
+/** Offer a newer version. It is never loaded on its own: that would end the running game. */
+async function checkVersion(current) {
+  try {
+    const response = await fetch('js/version.js', { cache: 'no-store' });
+    const latest = response.ok && (await response.text()).match(/VERSION = '([\d.]+)'/)?.[1];
+    if (!latest || latest.localeCompare(current, 'en', { numeric: true }) <= 0) return;
+    updateReady = true;
+    $('version').classList.add('hidden');
+    $('updateBtn').classList.remove('hidden');
+  } catch {
+    // offline
+  }
+}
+
+async function loadUpdate() {
+  if (!navigator.serviceWorker?.controller) {
+    // no service worker to fetch the new files: renew the browser's own copies
+    const files = performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /\.(js|css)$/.test(name));
+    await Promise.allSettled(files.map(file => fetch(file, { cache: 'reload' })));
+  }
+  location.reload();
+}
+
+$('updateBtn').onclick = loadUpdate;
+// loaded separately, so that the game starts even if this file is missing right after a release
+import('./version.js').then(({ VERSION, RELEASED }) => {
+  $('version').textContent = `Version ${VERSION} · ${RELEASED}`;
+  checkVersion(VERSION);
+  // an app on the home screen stays open for days
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(VERSION); });
+}).catch(() => {});
