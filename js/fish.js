@@ -59,7 +59,7 @@ export const fishData = [
   {
     name: 'Brasse', type: 'bream', nose: 14, up: 29, down: 24, peak: .46, snout: .12, stem: 5,
     back: '#5f6048', flank: '#b9b394', belly: '#eeebd6', fin: '#5c5b4c', dorsalFin: '#5c5b4c',
-    dorsal: [[68, 84, 17, 'soft']], anal: [82, 112, 11], tail: 'fork', scales: .45,
+    dorsal: [[68, 84, 12, 'soft']], anal: [82, 112, 11], tail: 'fork', scales: .45,
   },
   {
     name: 'Regenbogenforelle', type: 'rainbow', nose: 9, up: 16, down: 15, peak: .42, snout: .2, stem: 6.5,
@@ -189,11 +189,16 @@ function markings(f) {
   }
   if (f.type === 'trout' || f.type === 'rainbow') {
     // dots; the brown trout has red ones with a pale ring
-    const count = f.type === 'trout' ? 20 : 30;
-    for (let i = 0; i < count; i++) {
-      const x = at(.27 + ((i * 37) % 100) / 100 * .68);
-      const y = MID - f.up * .78 + ((i * 53) % 100) / 100 * (f.up * .78 + f.down * (f.type === 'trout' ? .35 : .1));
-      const red = f.type === 'trout' && i % 4 === 0;
+    const rows = 3;
+    const columns = f.type === 'trout' ? 7 : 10;
+    const lowest = f.down * (f.type === 'trout' ? .35 : .1);
+    for (let i = 0; i < rows * columns; i++) {
+      // staggered rows, a little irregular, so that no two dots touch
+      const row = i % rows;
+      const column = Math.floor(i / rows) + (row % 2) / 2 + ((i * 37) % 10 - 5) / 40;
+      const x = at(.29 + column / columns * .66);
+      const y = MID - f.up * .7 + (row + ((i * 53) % 10 - 5) / 30) / (rows - 1) * (f.up * .7 + lowest);
+      const red = f.type === 'trout' && i % 4 === 1;
       if (red) out += `<circle cx="${n(x)}" cy="${n(y)}" r="2.6" fill="#f2dfae"/>`;
       out += `<circle cx="${n(x)}" cy="${n(y)}" r="${red ? 1.5 : f.type === 'trout' ? 1.6 : 1.1}" fill="${red ? '#c8372b' : '#2f2a20'}"/>`;
     }

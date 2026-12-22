@@ -59,12 +59,32 @@ test('a perfect game gives 100 points, three stars and fish for the album', asyn
   await expect(page.locator('#finalText')).toContainText('100 / 100');
   // one fish per star goes into the album
   await expect(page.locator('#album .new')).toHaveCount(3);
+  // every cell stays in its column, clear of the button (Safari once made them wider)
+  const [album, button] = [await page.locator('#album').boundingBox(), await page.locator('#restartBtn').boundingBox()];
+  for (const cell of await page.locator('#album > div').all()) {
+    const box = await cell.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(album.x + album.width + 12);
+    expect(box.y + box.height).toBeLessThan(button.y);
+  }
   // fish left in the hidden pond would take the colours from the album (same gradient ids)
   await expect(page.locator('#pond .fish')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Noch einmal' }).click();
   await expect(page.locator('#round')).toHaveText('1 / 10');
   await expect(page.locator('#score')).toHaveText('0');
+});
+
+test('no fish is cut off at the edge of its picture', async ({ page }) => {
+  const cut = await page.evaluate(async () => {
+    const { fishData, fishSVG } = await import('./js/fish.js');
+    const place = document.body.appendChild(document.createElement('div'));
+    return fishData.filter(fish => {
+      place.innerHTML = fishSVG(fish, false);
+      const b = place.firstChild.getBBox();
+      return b.x < 0 || b.y < 0 || b.x + b.width > 155 || b.y + b.height > 82;
+    }).map(fish => fish.name);
+  });
+  expect(cut).toEqual([]);
 });
 
 test('a mirrored digit is caught, the guide appears and the next try replaces the ink', async ({ page }) => {

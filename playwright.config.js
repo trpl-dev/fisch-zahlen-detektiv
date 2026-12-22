@@ -14,6 +14,8 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // Safari's engine, the one that matters most. Only in CI, where it can be installed.
+    ...(process.env.CI ? [{ name: 'safari', testMatch: 'game.spec.js', use: { ...devices['iPhone 14'] } }] : []),
   ],
   webServer: {
     command: `node scripts/serve.js ${PORT}`,

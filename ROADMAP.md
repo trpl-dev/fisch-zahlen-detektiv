@@ -23,10 +23,11 @@ Code geben („Setze Punkt 2 der Roadmap um“).
 
 ## Erledigt
 
-- Version neben „Für Eltern“, „Neue Version ↻“, vollständige Updates, Start bei schlechtem Netz
+- Version neben „Für Eltern“, „Neue Version“, vollständige Updates, Start bei schlechtem Netz
 - Doppeltipp überspringt nichts mehr, → bewertet einen fertigen zweiten Versuch, kleine Tinte
   wird ersetzt; nach falschem Zählen zeigen sich die Fische nacheinander
-- Erkennung: Wischer, offene 6, 3 mit geradem Dach, „65“, 2 statt „gespiegelte 5“
+- Erkennung: offene 4 ist keine 5 (Foto), Wischer, offene 6, 3 mit geradem Dach, „65“, 2 statt „gespiegelte 5“
+- Album in Safari, Prüfung mit WebKit in der CI
 - Größeres Schreibfeld auf Tablets, Schreibhilfe ohne Verzerrung, kräftigere Hilfslinien
 - Minifizierte Einzeldatei in lesbare Module aufgeteilt, Unit-Tests, CI
 - Texte auf ein Minimum reduziert, Knöpfe als Symbole; Hinweis direkt über dem Schreibfeld,

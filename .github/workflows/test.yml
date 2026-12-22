@@ -20,6 +20,14 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            projects: --project=desktop --project=phone
+          - engine: webkit
+            projects: --project=safari
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,5 +36,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run test:e2e -- ${{ matrix.projects }}

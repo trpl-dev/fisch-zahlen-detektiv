@@ -215,6 +215,9 @@ body.pro .pad .lines, body.pro #guideBtn { display: none; }
   touch-action: none !important;
 }
 
+/* Drawn icons where the character looks different on every device */
+.icon { width: 1em; height: 1em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .actions button { flex: 1; font-size: 28px; line-height: 1; min-height: 56px; }
 
@@ -223,8 +226,11 @@ body.pro .pad .lines, body.pro #guideBtn { display: none; }
 .finish .big { font-size: 50px; font-weight: 800; }
 
 /* Fish album */
-.album { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 440px; margin: 14px auto; }
-.album > div { position: relative; background: var(--cell); border-radius: 12px; padding: 5px; aspect-ratio: 155 / 82; }
+/* The drawing gives each cell its height. A fixed ratio on the cell plus height: 100% on
+   the drawing made the cells wider than their columns in Safari. */
+.album { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-width: 440px; margin: 14px auto; }
+.album > div { position: relative; min-width: 0; background: var(--cell); border-radius: 12px; padding: 5px; }
+.album .fish { height: auto; aspect-ratio: 155 / 82; }
 .album .missing .fish { filter: brightness(0); opacity: .13; }
 .album .new { outline: 3px solid var(--pen); animation: pulse .5s 2; }
 .album b {

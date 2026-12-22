@@ -74,7 +74,9 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
    Spiegelbild klar besser passt als das Original (`minMirrorMargin`).
 3. Strukturprüfung (`STRUCTURE`, über `loops()`): Eine 6 hat genau eine geschlossene Schlaufe
    unten und keine oben, eine 5 hat keine und
-   den Abstrich links (sonst ist es eine 3 mit geradem Dach), eine 8 zwei usw. Das trennt 5 und 6 voneinander und
+   den Abstrich links (sonst ist es eine 3 mit geradem Dach), eine 8 zwei usw. Eine offene 4 hat
+   keine Schlaufe; sie fällt durch, weil sie oben offen ist wie ein Becher (`isCup`) und unten nur
+   ein Strich steht (`hasWideFoot`). Das trennt 5 und 6 voneinander und
    von 4, 8, 9, 0 – die Formähnlichkeit allein ließ eine 4 und ein „B“ als 6 durch.
    „Andere Ziffer“ wird nur gemeldet, wenn sie besser passt als die gefragte. Eine offene 6 ist
    unklar – „Zähle noch einmal!“ wäre dort der falsche Hinweis.
@@ -84,7 +86,7 @@ In Claude-Code-Cloud-Sitzungen ist Chromium vorinstalliert und passt zur gepinnt
 **Beide Richtungen zählen.** Eine richtig geschriebene Ziffer abzulehnen oder „spiegelverkehrt“
 zu nennen frustriert das Kind; eine andere Ziffer (etwa eine 4 statt der 6) durchzuwinken macht
 das Üben wertlos. Beides ist schon passiert und liegt als Test in `tests/fixtures/`
-(`eckige-5.json`: muss durchgehen, `keine-6.json`: darf nicht). Nachsicht gehört in die
+(`eckige-5.json`: muss durchgehen, `keine-5.json`, `keine-6.json`: dürfen nicht). Nachsicht gehört in die
 Formähnlichkeit (`expectedMargin`), Strenge in die Struktur (`STRUCTURE`) – nicht umgekehrt.
 
 Vorlagen stehen in `DIGIT_VARIANTS` (`js/templates.js`). Für 5 und 6 gibt es zusätzlich viele
@@ -104,7 +106,7 @@ aus Screenshots nachgestellt, nicht aufgenommen; jede echte Probe ist wertvoll.
 
 1. Bei jeder Veröffentlichung die Version anheben: `js/version.js` (Nummer und Datum),
    `package.json` und `package-lock.json`; ein Test vergleicht sie. Offene Seiten vergleichen
-   ihre Nummer mit der auf dem Server und bieten dann „Neue Version ↻“ an.
+   ihre Nummer mit der auf dem Server und bieten dann „Neue Version“ an.
 2. **Keinen Export entfernen oder umbenennen, den ein anderes Modul noch nutzt**, und keine `id`
    aus `index.html`: GitHub liefert Dateien bis zu zehn Minuten aus dem Zwischenspeicher, kurz
    nach einem Update können alte und neue Dateien zusammentreffen. Alte Namen eine Version lang
@@ -138,6 +140,9 @@ Konstanten: `POINTS`, `CAP_AFTER_ATTEMPTS`, `SKIP_AFTER_ATTEMPTS` in `js/game.js
   `prefers-color-scheme: dark`. Der Canvas folgt CSS nicht: `refreshInk()` wählt die Tinte nach
   der tatsächlich berechneten Hintergrundfarbe des Schreibfelds – das greift auch, wenn ein
   Browser die Seite von sich aus abdunkelt (so war die Schrift einmal fast unsichtbar).
+- **Safari rechnet anders:** Prozent-Höhen in Rasterzellen mit `aspect-ratio` ließen das Album aus
+  dem Bild laufen, in Chromium war nichts zu sehen. Die CI prüft deshalb zusätzlich mit WebKit;
+  in Cloud-Sitzungen geht das nur mit `apt-get install webkit2gtk-driver xvfb`.
 - **Canvas-Größe:** Striche liegen in CSS-Pixeln vor; `resize()` skaliert sie bei Drehung mit.
   Die Schreibhilfe liegt als SVG mit `preserveAspectRatio="none"` unter dem Canvas (für die
   Linien); `resize()` gleicht die Verzerrung für die Ziffer wieder aus.

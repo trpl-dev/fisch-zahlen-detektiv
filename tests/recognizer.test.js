@@ -220,3 +220,13 @@ test('two digits side by side are not one', () => {
     for (const gap of [.8, .95]) assert.notEqual(recognize(pair(a, b, gap), expected).kind, 'digit', `${a}${b}`);
   }
 });
+
+test('an open 4 is neither a 5 nor a 6, wherever its upright stands', () => {
+  for (const left of [20, 45]) for (const right of [70, 95]) for (const top of [0, 30, 55]) {
+    const four = [[[left + 15, 0], [left + 5, 60], [left - 15, 105], [120, 105]], [[right + 10, top], [right - 15, 200]]];
+    for (const digit of [5, 6]) {
+      const r = recognize(four.map(s => s.map(([x, y]) => [x + 90, y + 20])), digit);
+      assert.ok(!(r.kind === 'digit' && r.digit === digit), `left ${left}, right ${right}, top ${top} passed as ${digit}`);
+    }
+  }
+});

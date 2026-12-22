@@ -290,6 +290,35 @@ function stemOnLeft(strokes) {
   return Math.min(...below) < Math.max(middle - .05, .45);
 }
 
+/**
+ * Is the drawing open at the top like a cup? A 4 that is not closed is; a 5 or a 6 is not.
+ * Measured as the water it would hold in the rain, as a share of its bounding box.
+ */
+function isCup(strokes) {
+  const COLUMNS = 24;
+  const MOST = .08;   // small dents, e.g. between the stem and a detached bar, are fine
+  const b = box(strokes.flat());
+  const width = b.right - b.left || 1;
+  const height = b.bottom - b.top || 1;
+  const surface = Array(COLUMNS).fill(1);   // uppermost ink per column, 0 = top, 1 = bottom
+  for (const [x, y] of strokes.flatMap(s => resample(s, 120))) {
+    const column = Math.min(COLUMNS - 1, Math.floor((x - b.left) / width * COLUMNS));
+    surface[column] = Math.min(surface[column], (y - b.top) / height);
+  }
+  const water = surface.reduce((sum, bottom, i) => {
+    const level = Math.max(Math.min(...surface.slice(0, i + 1)), Math.min(...surface.slice(i)));
+    return sum + bottom - level;
+  }, 0);
+  return water / COLUMNS > MOST;
+}
+
+/** Is the lower part as wide as the belly of a 5, or just the end of a single line (4, 7, 9)? */
+function hasWideFoot(strokes) {
+  const b = box(strokes.flat());
+  const foot = strokes.flatMap(s => resample(s, 120)).filter(p => p[1] >= b.top + .7 * (b.bottom - b.top)).map(p => p[0]);
+  return Math.max(...foot) - Math.min(...foot) > .33 * (b.right - b.left);
+}
+
 /** Are there two tall parts side by side, like a "65"? */
 function isSeveralDigits(strokes) {
   const all = box(strokes.flat());
@@ -313,7 +342,8 @@ const flip = strokes => strokes.map(s => s.map(p => [-p[0], p[1]]));
 /**
  * What a digit must look like, whatever the handwriting: a 6 has one closed loop at
  * the bottom and none on top (a 4 has no loop, an 8 has two); a 5 has no loop and its
- * stem on the left.
+ * stem on the left; neither is open at the top like a 4, and a 5
+ * does not stand on a single line.
  * This is checked in addition to the comparison with the templates.
  */
 const STRUCTURE = {
@@ -322,8 +352,8 @@ const STRUCTURE = {
   2: s => noLoop(s, () => true, .06),
   3: s => noLoop(s, () => true, .06),
   4: s => noLoop(s, l => l.y > .6),
-  5: s => noLoop(s, () => true) && stemOnLeft(s),
-  6: s => noLoop(s, l => l.y <= .45) && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2),
+  5: s => noLoop(s, () => true) && stemOnLeft(s) && !isCup(s) && hasWideFoot(s),
+  6: s => !isCup(s) && noLoop(s, l => l.y <= .45) && hasLoop(s, THICKER, l => l.y > .45 && l.top > .2),
   7: s => noLoop(s, () => true, .06),
   8: s => hasLoop(s, [PEN, .12], l => l.y < .5) && hasLoop(s, [PEN, .12], l => l.y > .5),
   9: s => noLoop(s, l => l.y > .6) && hasLoop(s, THICKER, l => l.y < .5),
