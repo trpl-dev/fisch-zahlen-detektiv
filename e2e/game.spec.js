@@ -241,8 +241,9 @@ test('writing with a finger works (touch events)', async ({ page }) => {
   await page.evaluate(strokes => {
     const canvas = document.getElementById('ink');
     const fire = (type, [clientX, clientY]) => {
-      const touch = new Touch({ identifier: 1, target: canvas, clientX, clientY });
-      canvas.dispatchEvent(new TouchEvent(type, { changedTouches: [touch], touches: type === 'touchend' ? [] : [touch], bubbles: true, cancelable: true }));
+      // plain events with the fields the game reads: WebKit has no Touch constructor
+      const touch = { identifier: 1, target: canvas, clientX, clientY };
+      canvas.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { changedTouches: [touch] }));
     };
     for (const stroke of strokes) {
       fire('touchstart', stroke[0]);
